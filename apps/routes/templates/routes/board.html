@@ -1,0 +1,6 @@
+{% extends "accounts/base.html" %}{% load i18n %}
+{% block content %}<h1>{% translate "Rutas y despachos" %}</h1>
+{% for message in messages %}<p>{{ message }}</p>{% endfor %}
+{% for key,label,rows in groups %}<section><h2>{{ label|capfirst }}</h2><a href="{% url 'dispatch-create' key %}">{% translate "Agregar" %}</a>
+<ul>{% for row in rows %}<li><a href="{% url 'dispatch-edit' key row.pk %}">{{ row }}</a></li>{% endfor %}</ul></section>{% endfor %}
+<a href="{% url 'trip-search' %}">{% translate "Consultar salidas" %}</a>{% endblock %}

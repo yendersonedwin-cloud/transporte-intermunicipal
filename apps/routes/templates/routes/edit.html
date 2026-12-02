@@ -1,0 +1,6 @@
+{% extends "accounts/base.html" %}{% load i18n %}
+{% block content %}<h1>{{ label|capfirst }}</h1>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Guardar" %}</button></form>
+{% if form.instance.pk %}<details><summary>{% translate "Eliminar registro" %}</summary>
+<form method="post" action="{% url 'dispatch-delete' request.resolver_match.kwargs.kind form.instance.pk %}">{% csrf_token %}<button>{% translate "Confirmar eliminación" %}</button></form></details>{% endif %}
+<p><a href="{% url 'dispatch-board' %}">{% translate "Volver a despachos" %}</a></p>{% endblock %}
