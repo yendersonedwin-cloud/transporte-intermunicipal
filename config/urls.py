@@ -6,6 +6,8 @@ from django.urls import include, path
 from apps.core.views import health
 
 urlpatterns = [
+    path("payments/", include("apps.payments.urls")),
+    path("api/v1/", include("apps.payments.api.urls")),
     path("bookings/", include("apps.bookings.urls")),
     path("api/v1/", include("apps.bookings.api.urls")),
     path("", include("apps.routes.urls")),

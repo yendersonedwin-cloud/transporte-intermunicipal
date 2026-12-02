@@ -1,0 +1,9 @@
+{% extends "bookings/base.html" %}{% load i18n %}
+{% block title %}{% translate "Cancelar tiquete" %}{% endblock %}
+{% block content %}<h1>{% translate "Cancelar tiquete" %}</h1><section class="panel narrow">
+<h2>{{ ticket.reservation.trip.route }}</h2><p>{{ ticket.reservation.passenger.name }} · {% translate "Silla" %} {{ ticket.reservation.number }}</p>
+{% if form %}<p>{% translate "Importe del tiquete" %}: {{ ticket.reservation.price }} COP</p>
+<p>{% translate "Recibirás" %} <strong>{{ amount }} COP ({{ percentage }} %)</strong></p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Confirmar cancelación" %}</button></form>
+{% else %}<p role="alert">{{ error }}</p>{% endif %}
+<p><a href="{% url 'payment-tickets' %}">{% translate "Volver a mis tiquetes" %}</a></p></section>{% endblock %}

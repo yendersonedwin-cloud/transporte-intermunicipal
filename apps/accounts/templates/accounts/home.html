@@ -1,5 +1,5 @@
 {% extends "accounts/base.html" %}
 {% load i18n %}
 {% block content %}<h1>{% translate "Mi cuenta" %}</h1><p>{{ user.name }}<br>{{ user.email }}</p>
-<p><a href="{% url 'accounts:change' %}">{% translate "Cambiar contraseña" %}</a></p>
+<a href="{% url 'payment-tickets' %}">{% translate "Mis tiquetes" %}</a> <p><a href="{% url 'accounts:change' %}">{% translate "Cambiar contraseña" %}</a></p>
 <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button>{% translate "Cerrar sesión" %}</button></form>{% endblock %}

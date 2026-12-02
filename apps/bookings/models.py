@@ -14,6 +14,7 @@ class PurchaseStatus(models.TextChoices):
 
     PENDING = "PENDING", _("Pendiente de pago")
     EXPIRED = "EXPIRED", _("Vencida")
+    REJECTED = "REJECTED", _("Pago rechazado")
     CONFIRMED = "CONFIRMED", _("Confirmada")
 
 

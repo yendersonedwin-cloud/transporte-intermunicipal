@@ -4,5 +4,6 @@
 <p>{{ purchase.get_status_display }}</p>
 {% if purchase.status == "PENDING" %}<p>{% translate "Tiempo restante" %} <strong id="timer" data-seconds="{{ seconds }}">{{ purchase.expires_at|date:"H:i:s" }}</strong></p>{% endif %}
 <ul>{% for seat in purchase.seats.all %}<li>{% translate "Silla" %} {{ seat.number }} · {{ seat.passenger.name }}</li>{% endfor %}</ul>
+{% if purchase.status == "PENDING" %}<p><a href="{% url 'payment-checkout' purchase.pk %}">{% translate "Continuar al pago" %}</a></p>{% elif purchase.status == "CONFIRMED" %}<p><a href="{% url 'payment-tickets' %}">{% translate "Ver mis tiquetes" %}</a></p>{% endif %}
 <p>{% translate "Total" %} <strong>{{ purchase.total }} COP</strong></p><a href="{% url 'trip-search' %}">{% translate "Buscar viajes" %}</a></section>
 <script defer src="{% static 'bookings/timer.js' %}"></script>{% endblock %}
