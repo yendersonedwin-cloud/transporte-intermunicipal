@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.routes",
+    "apps.bookings",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",

@@ -1,0 +1,20 @@
+{% extends "bookings/base.html" %}{% load i18n static l10n %}
+{% block content %}
+<p class="steps">{% translate "Viaje" %}　›　<b>{% translate "Sillas" %}</b>　›　{% translate "Pasajeros" %}　›　{% translate "Pago" %}</p>
+<h1>{% translate "Elige tus sillas" %}</h1>
+{% if full %}<p>{% translate "Este viaje no tiene sillas libres." %} <a href="{% url 'trip-search' %}">{% translate "Buscar otra salida" %}</a></p>{% endif %}
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}
+<form method="post" class="columns" id="picker" data-price="{{ trip.price|unlocalize }}">{% csrf_token %}
+<section class="panel map"><div class="vehicle"><div class="cab">{% translate "Frente del bus" %}</div><div class="grid">
+{% for seat in layout %}<label class="seat {{ seat.status }}" title="{{ seat.number }}">
+<input type="checkbox" name="seat" value="{{ seat.number }}" {% if seat.status != "FREE" %}disabled{% endif %}>
+<span>{{ seat.number }}<small class="sr">{% if seat.status == "HELD" %}{% translate "Reservada" %}{% elif seat.status == "SOLD" %}{% translate "Ocupada" %}{% else %}{% translate "Libre" %}{% endif %}</small></span>
+</label>{% endfor %}</div></div>
+<aside><h2>{% translate "Leyenda" %}</h2><p><i></i>{% translate "Libre" %}</p><p><i class="selected"></i>{% translate "Seleccionada" %}</p><p><i class="held"></i>{% translate "Reservada" %}</p><p><i class="sold"></i>{% translate "Ocupada" %}</p></aside></section>
+<section class="panel summary"><h2>{{ trip.route }}</h2><p>{% translate "Salida" %} <strong>{{ trip.departure|date:"d/m/Y H:i" }}</strong></p>
+<p>{% translate "Tarifa por pasajero" %} <strong>{{ trip.price }} COP</strong></p>
+<p>{% translate "Sillas" %} <strong id="chosen" aria-live="polite">—</strong></p>
+<p class="total">{% translate "Total" %} <strong id="amount">0 COP</strong></p>
+<p class="hint">{% translate "Selecciona entre 1 y 5 sillas." %}</p>
+<button id="next">{% translate "Continuar" %} →</button></section></form>
+<script defer src="{% static 'bookings/seats.js' %}"></script>{% endblock %}

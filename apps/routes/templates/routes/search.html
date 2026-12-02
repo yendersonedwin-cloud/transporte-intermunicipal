@@ -4,7 +4,7 @@
 <form method="get">{{ form.as_p }}<button>{% translate "Buscar" %}</button></form>
 <h2>{% translate "Salidas" %}</h2>
 {% for trip in trips %}<article><h3>{{ trip.route }}</h3><p>{{ trip.departure|date:"d/m/Y H:i" }} – {{ trip.arrival|date:"d/m/Y H:i" }}</p>
-<p>{{ trip.price }} COP · {{ trip.bus.capacity }} {% translate "sillas en el bus" %}</p></article>
+<p>{{ trip.price }} COP · {{ trip.bus.capacity }} {% translate "sillas en el bus" %}</p><a href="{% url 'booking-seats' trip.pk %}">{% translate "Elegir sillas" %}</a></article>
 {% empty %}<p>{% translate "No hay salidas para esta búsqueda." %}</p>{% endfor %}
 <p><a href="{% url 'accounts:home' %}">{% translate "Mi cuenta" %}</a></p>
 {% endblock %}

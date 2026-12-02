@@ -1,0 +1,131 @@
+"""Recorridos completos, límites y exclusión de compradores concurrentes."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
+from threading import Barrier
+
+import pytest
+from django.core.exceptions import ValidationError
+from django.db import close_old_connections, connection, connections
+from django.utils import timezone
+
+from apps.accounts.models import User
+from apps.routes.models import Bus, Driver, Route, Trip
+
+from ..models import Purchase, SeatReservation
+from ..services import SeatConflict, reserve
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def trip():
+    """Prepara una salida vigente con veinte sillas."""
+    now = timezone.now()
+    return Trip.objects.create(
+        route=Route.objects.create(origin="Pamplona", destination="Cúcuta", duration_minutes=120),
+        bus=Bus.objects.create(plate="ABC123", capacity=20),
+        driver=Driver.objects.create(name="Carlos"),
+        departure=now + timedelta(days=1),
+        arrival=now + timedelta(days=1, hours=2),
+        price=35000,
+    )
+
+
+@pytest.fixture
+def owner():
+    """Identifica a la persona que realiza la compra."""
+    return User.objects.create_user("ana@example.com")
+
+
+def passenger(n):
+    """Asocia una identidad ficticia al número de silla."""
+    return dict(number=n, name=f"Pasajero {n}", document_type="CITIZEN_ID", document=str(100 + n))
+
+
+@pytest.mark.parametrize("numbers", [[1], [1, 2, 3, 4, 5]])
+def test_group(owner, trip, numbers):
+    """Cobra la tarifa del viaje por cada pasajero registrado."""
+    purchase = reserve(owner, trip.pk, [passenger(n) for n in numbers])
+    assert purchase.seats.count() == len(numbers)
+    assert purchase.total == len(numbers) * 35000
+
+
+@pytest.mark.parametrize("numbers", [[], [1, 2, 3, 4, 5, 6], [1, 1], [21]])
+def test_invalid_group(owner, trip, numbers):
+    """Descarta tamaños, duplicados y numeración fuera del bus."""
+    with pytest.raises(ValidationError):
+        reserve(owner, trip.pk, [passenger(n) for n in numbers])
+    assert not Purchase.objects.exists()
+
+
+def test_flow(client, owner, trip):
+    """Recorre selección, identificación del pasajero y resumen personal."""
+    url = f"/bookings/trips/{trip.pk}/seats/"
+    assert client.get(url).status_code == 302
+    client.force_login(owner)
+    assert 'name="seat"' in client.get(url).content.decode()
+    assert "Datos de los pasajeros" in client.post(url, {"seat": ["5"]}).content.decode()
+    response = client.post(
+        url,
+        {
+            "step": "reserve",
+            "seat": ["5"],
+            "seat-5-name": "Ana",
+            "seat-5-document_type": "CITIZEN_ID",
+            "seat-5-document": "101",
+        },
+        follow=True,
+    )
+    assert "Tiempo restante" in response.content.decode()
+    assert Purchase.objects.count() == 1
+    other = User.objects.create_user("otra@example.com")
+    client.force_login(other)
+    assert client.get(response.redirect_chain[-1][0]).status_code == 404
+    denied = client.post(
+        "/api/v1/purchases/",
+        {"trip": trip.pk, "passengers": [passenger(5), passenger(6)]},
+        content_type="application/json",
+    )
+    assert denied.status_code == 409
+    assert not SeatReservation.objects.filter(number=6).exists()
+
+
+def test_expiry(client, owner, trip):
+    """Al cumplirse diez minutos la silla puede reservarse otra vez."""
+    from unittest.mock import patch
+
+    now = timezone.now()
+    with patch("apps.bookings.services.timezone.now", return_value=now):
+        purchase = reserve(owner, trip.pk, [passenger(5)])
+    assert purchase.expires_at == now + timedelta(minutes=10)
+    client.force_login(owner)
+    with patch("apps.bookings.services.timezone.now", return_value=purchase.expires_at):
+        assert client.get(f"/api/v1/purchases/{purchase.pk}/").json()["status"] == "EXPIRED"
+        reserve(owner, trip.pk, [passenger(5)])
+    assert SeatReservation.objects.filter(number=5, status="HELD").count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_buyers(trip, owner):
+    """Dos conexiones PostgreSQL compiten por la última silla elegida."""
+    if connection.vendor != "postgresql":
+        pytest.skip("La prueba requiere bloqueos de fila de PostgreSQL")
+    other = User.objects.create_user("otro@example.com")
+    gate = Barrier(2)
+
+    def attempt(buyer):
+        """Abre una conexión independiente y espera al segundo comprador."""
+        close_old_connections()
+        try:
+            gate.wait(timeout=10)
+            reserve(buyer, trip.pk, [passenger(5)])
+            return "ok"
+        except SeatConflict:
+            return "conflict"
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert sorted(pool.map(attempt, [owner, other])) == ["conflict", "ok"]
+    assert Purchase.objects.count() == 1
