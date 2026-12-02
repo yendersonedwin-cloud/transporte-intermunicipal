@@ -1,0 +1,9 @@
+-r requirements.txt
+black>=24,<27
+isort>=5,<8
+ruff>=0.9,<1
+pytest>=8,<10
+pytest-django>=4.9,<5
+pytest-cov>=6,<8
+factory-boy>=3.3,<4
+pre-commit>=4,<5
