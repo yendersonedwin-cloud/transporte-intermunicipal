@@ -1,0 +1,10 @@
+{% extends "bookings/base.html" %}{% load i18n %}
+{% block title %}{% translate "Mis tiquetes" %}{% endblock %}
+{% block content %}<h1>{% translate "Mis tiquetes" %}</h1>
+{% for ticket in tickets %}<article class="panel narrow"><h2>{{ ticket.reservation.trip.route }}</h2>
+<p>{{ ticket.reservation.trip.departure|date:"d/m/Y H:i" }} · {% translate "Tiquete" %} #{{ ticket.pk }}</p>
+<p>{{ ticket.reservation.passenger.name }} · {% translate "Silla" %} {{ ticket.reservation.number }}</p>
+<p>{{ ticket.reservation.price }} COP</p>
+{% if ticket.cancellation %}<p>{% translate "Cancelado" %} · {% translate "Reembolso" %}: {{ ticket.cancellation.refund.amount|default:"0" }} COP ({{ ticket.cancellation.percentage }} %)</p>
+{% else %}<p>{% translate "Vigente" %} · <a href="{% url 'payment-cancel' ticket.pk %}">{% translate "Cancelar tiquete" %}</a></p>{% endif %}
+</article>{% empty %}<p>{% translate "Todavía no tienes tiquetes." %}</p>{% endfor %}{% endblock %}

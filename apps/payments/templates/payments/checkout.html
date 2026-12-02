@@ -1,0 +1,10 @@
+{% extends "bookings/base.html" %}{% load i18n %}
+{% block title %}{% translate "Pago simulado" %}{% endblock %}
+{% block content %}<h1>{% translate "Pago simulado" %}</h1><section class="panel narrow">
+<h2>{{ purchase.trip.route }}</h2><p>{{ purchase.trip.departure|date:"d/m/Y H:i" }}</p>
+<ul>{% for seat in purchase.seats.all %}<li>{{ seat.passenger.name }} · {% translate "Silla" %} {{ seat.number }}</li>{% endfor %}</ul>
+<p>{% translate "Total" %} <strong>{{ purchase.total }} COP</strong></p>
+{% if purchase.status == "PENDING" %}<p>{% translate "Reserva válida hasta" %} {{ purchase.expires_at|date:"H:i:s" }}. {% translate "Esta demostración no mueve dinero." %}</p>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Confirmar pago simulado" %}</button></form>
+{% else %}<p>{{ purchase.get_status_display }}</p>{{ form.non_field_errors }}{% endif %}
+<p><a href="{% url 'booking-detail' purchase.pk %}">{% translate "Ver mi reserva" %}</a></p></section>{% endblock %}
