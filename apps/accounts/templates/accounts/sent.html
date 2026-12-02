@@ -1,0 +1,4 @@
+{% extends "accounts/base.html" %}{% load i18n %}
+{% block content %}<h1>{% translate "Revisa tu correo" %}</h1>
+<p>{% translate "Si el correo pertenece a una cuenta activa, recibirás un enlace para cambiar la contraseña." %}</p>
+<a href="{% url 'accounts:login' %}">{% translate "Volver al ingreso" %}</a>{% endblock %}

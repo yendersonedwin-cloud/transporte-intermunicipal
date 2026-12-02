@@ -1,0 +1,14 @@
+{% extends "accounts/base.html" %}
+{% load i18n %}
+{% block content %}
+<h1>{% if screen == "signup" %}{% translate "Crear cuenta" %}{% elif screen == "login" %}{% translate "Iniciar sesión" %}{% elif screen == "reset" %}{% translate "Recuperar contraseña" %}{% else %}{% translate "Cambiar contraseña" %}{% endif %}</h1>
+{% if screen == "confirm" and not validlink %}
+<p>{% translate "El enlace venció o ya fue utilizado." %}</p><a href="{% url 'accounts:reset' %}">{% translate "Solicitar otro enlace" %}</a>
+{% else %}
+<form method="post">{% csrf_token %}{{ form.as_p }}
+<button>{% if screen == "reset" %}{% translate "Enviar enlace" %}{% elif screen == "login" %}{% translate "Entrar" %}{% else %}{% translate "Guardar" %}{% endif %}</button></form>
+{% endif %}
+{% if screen == "login" %}<p><a href="{% url 'accounts:signup' %}">{% translate "Crear cuenta" %}</a></p>
+<a href="{% url 'accounts:reset' %}">{% translate "Olvidé mi contraseña" %}</a>
+{% else %}<p><a href="{% url 'accounts:login' %}">{% translate "Volver al ingreso" %}</a></p>{% endif %}
+{% endblock %}
