@@ -1,0 +1,8 @@
+{% extends "bookings/base.html" %}{% load i18n %}
+{% block content %}<p class="steps">{% translate "Viaje" %}　›　{% translate "Sillas" %}　›　<b>{% translate "Pasajeros" %}</b>　›　{% translate "Pago" %}</p>
+<h1>{% translate "Datos de los pasajeros" %}</h1>
+<form class="panel narrow" method="post">{% csrf_token %}<input type="hidden" name="step" value="reserve">
+<p>{{ trip.route }} · {{ trip.departure|date:"d/m/Y H:i" }}</p>
+{% for number,form in rows %}<fieldset><legend>{% translate "Silla" %} {{ number }}</legend><input type="hidden" name="seat" value="{{ number }}">{{ form.as_p }}</fieldset>{% endfor %}
+<p>{% translate "Total" %} <strong>{{ total }} COP</strong></p><button>{% translate "Confirmar reserva" %}</button>
+<p><a href="{% url 'booking-seats' trip.pk %}">{% translate "Volver al mapa" %}</a></p></form>{% endblock %}

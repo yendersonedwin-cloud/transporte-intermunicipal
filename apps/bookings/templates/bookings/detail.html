@@ -1,0 +1,8 @@
+{% extends "bookings/base.html" %}{% load i18n static %}
+{% block content %}<h1>{% translate "Mi reserva" %}</h1><section class="panel narrow">
+<h2>{{ purchase.trip.route }}</h2><p>{{ purchase.trip.departure|date:"d/m/Y H:i" }}</p>
+<p>{{ purchase.get_status_display }}</p>
+{% if purchase.status == "PENDING" %}<p>{% translate "Tiempo restante" %} <strong id="timer" data-seconds="{{ seconds }}">{{ purchase.expires_at|date:"H:i:s" }}</strong></p>{% endif %}
+<ul>{% for seat in purchase.seats.all %}<li>{% translate "Silla" %} {{ seat.number }} · {{ seat.passenger.name }}</li>{% endfor %}</ul>
+<p>{% translate "Total" %} <strong>{{ purchase.total }} COP</strong></p><a href="{% url 'trip-search' %}">{% translate "Buscar viajes" %}</a></section>
+<script defer src="{% static 'bookings/timer.js' %}"></script>{% endblock %}
