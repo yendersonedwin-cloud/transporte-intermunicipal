@@ -1,0 +1,5 @@
+{% load i18n %}{% translate "Puedes cambiar tu contraseña de Vía Andina con este enlace. Vence en una hora." %}
+
+{{ protocol }}://{{ domain }}{% url 'accounts:confirm' uidb64=uid token=token %}
+
+{% translate "Si no solicitaste este cambio, puedes ignorar este mensaje." %}
