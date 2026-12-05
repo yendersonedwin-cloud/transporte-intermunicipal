@@ -6,3 +6,6 @@ __pycache__/
 .ruff_cache/
 .coverage
 staticfiles/
+# Celery Beat
+celerybeat-schedule*
+celerybeat.pid
