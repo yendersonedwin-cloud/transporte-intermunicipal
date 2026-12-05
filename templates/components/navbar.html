@@ -1,0 +1,6 @@
+{% load static %}<header class="site-header"><div class="site-wrap nav-layout">
+<a class="brand" href="{% url 'trip-search' %}"><img src="{% static 'core/images/brand.png' %}" alt="" width="42" height="42">Vía Andina</a>
+<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menú ☰</button>
+<nav id="site-nav" aria-label="Navegación principal" class="site-nav"><a href="{% url 'trip-search' %}">Buscar viajes</a><a href="{% url 'trip-search' %}#destinations">Destinos</a><a href="{% url 'payment-tickets' %}">Mis tiquetes</a>
+{% if user.is_authenticated %}<a href="{% url 'accounts:home' %}">Mi cuenta</a>{% if user.is_staff %}<a href="{% url 'dispatch-board' %}">Despachos</a>{% endif %}<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="pill outline" type="submit">Salir</button></form>
+{% else %}<a class="pill outline" href="{% url 'accounts:login' %}">Iniciar sesión</a><a class="pill" href="{% url 'accounts:signup' %}">Crear cuenta</a>{% endif %}</nav></div></header>
