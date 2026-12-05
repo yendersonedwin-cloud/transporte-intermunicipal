@@ -81,3 +81,26 @@ REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = [
 ]
 
 FAKE_REJECT_METHODS = env.list("FAKE_REJECT_METHODS", default=[])
+
+# Configuración de Celery.
+CELERY_BROKER_URL = env.str(
+    "CELERY_BROKER_URL",
+    default="redis://localhost:6379/0",
+)
+
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+RESERVATION_EXPIRATION_INTERVAL_SECONDS = env.int(
+    "RESERVATION_EXPIRATION_INTERVAL_SECONDS",
+    default=30,
+)
+
+CELERY_BEAT_SCHEDULE = {
+    "expire-pending-reservations": {
+        "task": "apps.bookings.tasks.expire_pending_reservations",
+        "schedule": RESERVATION_EXPIRATION_INTERVAL_SECONDS,
+    },
+}
