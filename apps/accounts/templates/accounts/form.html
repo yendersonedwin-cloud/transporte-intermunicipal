@@ -1,14 +1,28 @@
-{% extends "accounts/base.html" %}
-{% load i18n %}
+{% extends 'accounts/auth_base.html' %}
+{% block title %}{% if screen == 'signup' %}Crear cuenta{% elif screen == 'login' %}Iniciar sesión{% elif screen == 'reset' %}Recuperar contraseña{% else %}Cambiar contraseña{% endif %}{% endblock %}
 {% block content %}
-<h1>{% if screen == "signup" %}{% translate "Crear cuenta" %}{% elif screen == "login" %}{% translate "Iniciar sesión" %}{% elif screen == "reset" %}{% translate "Recuperar contraseña" %}{% else %}{% translate "Cambiar contraseña" %}{% endif %}</h1>
-{% if screen == "confirm" and not validlink %}
-<p>{% translate "El enlace venció o ya fue utilizado." %}</p><a href="{% url 'accounts:reset' %}">{% translate "Solicitar otro enlace" %}</a>
-{% else %}
-<form method="post">{% csrf_token %}{{ form.as_p }}
-<button>{% if screen == "reset" %}{% translate "Enviar enlace" %}{% elif screen == "login" %}{% translate "Entrar" %}{% else %}{% translate "Guardar" %}{% endif %}</button></form>
+{% if screen == 'login' or screen == 'signup' %}
+<nav class="auth-tabs" aria-label="Acceso a tu cuenta"><a href="{% url 'accounts:login' %}{% if next %}?next={{ next|urlencode }}{% endif %}" {% if screen == 'login' %}class="active" aria-current="page"{% endif %}>Ingresar</a><a href="{% url 'accounts:signup' %}" {% if screen == 'signup' %}class="active" aria-current="page"{% endif %}>Registrarme</a></nav>
 {% endif %}
-{% if screen == "login" %}<p><a href="{% url 'accounts:signup' %}">{% translate "Crear cuenta" %}</a></p>
-<a href="{% url 'accounts:reset' %}">{% translate "Olvidé mi contraseña" %}</a>
-{% else %}<p><a href="{% url 'accounts:login' %}">{% translate "Volver al ingreso" %}</a></p>{% endif %}
+<div class="auth-intro"><span class="eyebrow green">TU CUENTA VÍA ANDINA</span>
+<h1 id="auth-title">{% if screen == 'signup' %}Comienza tu aventura{% elif screen == 'login' %}¡Qué bueno verte de nuevo!{% elif screen == 'reset' %}Recupera tu contraseña{% elif screen == 'confirm' %}Crea una nueva contraseña{% else %}Cambia tu contraseña{% endif %}</h1>
+<p class="muted">{% if screen == 'signup' %}Crea tu cuenta para reservar y gestionar tus viajes.{% elif screen == 'login' %}Ingresa y continúa tu próximo viaje.{% elif screen == 'reset' %}Escribe tu correo para solicitar un enlace de recuperación.{% else %}Protege tu cuenta con una contraseña segura.{% endif %}</p></div>
+{% if screen == 'confirm' and not validlink %}
+<div class="auth-alert" role="alert">El enlace venció o ya fue utilizado.</div><a class="pill auth-submit" href="{% url 'accounts:reset' %}">Solicitar otro enlace →</a>
+{% else %}
+<form method="post" class="auth-form{% if screen == 'signup' %} auth-signup{% endif %}">
+{% csrf_token %}{% if screen == 'login' and next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+{% for hidden in form.hidden_fields %}{{ hidden }}{% if hidden.errors %}<div class="auth-alert" role="alert">{{ hidden.errors }}</div>{% endif %}{% endfor %}
+{% if form.non_field_errors %}<div class="auth-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form.visible_fields %}
+<div class="auth-field{% if field.name == 'name' or field.name == 'email' %} auth-wide{% endif %}">
+<label for="{{ field.id_for_label }}">{% if screen == 'login' and field.name == 'username' %}Correo electrónico{% else %}{{ field.label }}{% endif %}</label>
+<div class="auth-input">{{ field }}</div>
+{% if field.help_text %}<div class="auth-help" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</div>{% endif %}
+{% if field.errors %}<div class="auth-errors" id="{{ field.auto_id }}_error" role="alert">{{ field.errors }}</div>{% endif %}
+</div>{% endfor %}
+{% if screen == 'login' %}<a class="auth-forgot" href="{% url 'accounts:reset' %}">¿Olvidaste tu contraseña?</a>{% endif %}
+<button type="submit" class="pill auth-submit">{% if screen == 'login' %}Ingresar a mi cuenta{% elif screen == 'signup' %}Crear mi cuenta{% elif screen == 'reset' %}Enviar enlace{% else %}Guardar contraseña{% endif %} →</button>
+</form>{% endif %}
+{% if screen == 'change' %}<a class="auth-return" href="{% url 'accounts:home' %}">← Volver a mi cuenta</a>{% elif screen != 'login' and screen != 'signup' %}<a class="auth-return" href="{% url 'accounts:login' %}">← Volver al ingreso</a>{% endif %}
 {% endblock %}
