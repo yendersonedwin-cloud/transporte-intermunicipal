@@ -9,5 +9,6 @@ COPY manage.py .
 COPY pyproject.toml .
 COPY config/ config/
 COPY apps/ apps/
+COPY templates/ templates/
 
 CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
