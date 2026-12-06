@@ -26,6 +26,8 @@ services:
     environment:
       DJANGO_SETTINGS_MODULE: config.settings.dev
       DATABASE_URL: postgresql://transport:transport@db:5432/transport
+      DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-}"
+      DEMO_CLIENT_PASSWORD: "${DEMO_CLIENT_PASSWORD:-}"
     depends_on:
       db:
         condition: service_healthy
