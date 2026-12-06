@@ -68,9 +68,7 @@ def test_flow(client, owner, trip):
     response = client.post(url, {"seat": ["5"]})
 
     assert response.status_code == 200
-    assert "bookings/passengers.html" in [
-        template.name for template in response.templates
-    ]
+    assert "bookings/passengers.html" in [template.name for template in response.templates]
     assert 'name="seat-5-name"' in response.content.decode()
     response = client.post(
         url,
