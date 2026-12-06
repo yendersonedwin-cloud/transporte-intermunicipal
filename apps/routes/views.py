@@ -3,10 +3,12 @@
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
+from django.db.models import Count, Min
 from django.db.models.deletion import ProtectedError
 from django.forms import modelform_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
@@ -19,11 +21,35 @@ CATALOG = {"routes": Route, "buses": Bus, "drivers": Driver, "trips": Trip}
 
 def search(request):
     """Presenta los horarios que cumplen los filtros válidos."""
-    filters = TripFilter(request.GET, queryset=upcoming_trips())
+    upcoming = upcoming_trips()
+    filters = TripFilter(request.GET, queryset=upcoming)
+    valid = filters.is_valid()
+    routes = list(
+        upcoming.order_by()
+        .values("route__origin", "route__destination")
+        .distinct()
+        .order_by("route__origin", "route__destination")
+    )
+    featured = (
+        upcoming.order_by()
+        .values("route__origin", "route__destination", "route__duration_minutes")
+        .annotate(price=Min("price"), departures=Count("pk"))
+        .order_by("-departures", "route__origin", "route__destination")[:3]
+    )
     return render(
         request,
         "routes/search.html",
-        {"form": filters.form, "trips": filters.qs if filters.is_valid() else []},
+        {
+            "form": filters.form,
+            "trips": filters.qs if valid else [],
+            "cities": sorted(
+                {r[key] for r in routes for key in ("route__origin", "route__destination")}
+            ),
+            "quick_routes": routes[:4],
+            "featured_routes": featured,
+            "today": timezone.localdate(),
+            "searched": any(request.GET.get(key) for key in ("origin", "destination", "date")),
+        },
     )
 
 

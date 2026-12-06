@@ -65,7 +65,13 @@ def test_flow(client, owner, trip):
     assert client.get(url).status_code == 302
     client.force_login(owner)
     assert 'name="seat"' in client.get(url).content.decode()
-    assert "Datos de los pasajeros" in client.post(url, {"seat": ["5"]}).content.decode()
+    response = client.post(url, {"seat": ["5"]})
+
+    assert response.status_code == 200
+    assert "bookings/passengers.html" in [
+        template.name for template in response.templates
+    ]
+    assert 'name="seat-5-name"' in response.content.decode()
     response = client.post(
         url,
         {

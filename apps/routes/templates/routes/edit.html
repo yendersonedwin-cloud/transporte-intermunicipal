@@ -1,6 +1,11 @@
-{% extends "accounts/base.html" %}{% load i18n %}
-{% block content %}<h1>{{ label|capfirst }}</h1>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Guardar" %}</button></form>
-{% if form.instance.pk %}<details><summary>{% translate "Eliminar registro" %}</summary>
-<form method="post" action="{% url 'dispatch-delete' request.resolver_match.kwargs.kind form.instance.pk %}">{% csrf_token %}<button>{% translate "Confirmar eliminación" %}</button></form></details>{% endif %}
-<p><a href="{% url 'dispatch-board' %}">{% translate "Volver a despachos" %}</a></p>{% endblock %}
+{% extends 'routes/dispatch_base.html' %}
+{% block dispatch_content %}
+<a class="dispatch-return" href="{% url 'dispatch-board' %}#{{ request.resolver_match.kwargs.kind }}">← Volver al catálogo</a>
+<header class="dispatch-heading"><span class="dispatch-eyebrow">GESTIÓN DE REGISTROS</span><h1>{% if form.instance.pk %}Editar{% else %}Agregar{% endif %} {{ label }}</h1><p>Completa la información y guarda los cambios.</p></header>
+<section class="dispatch-panel dispatch-editor"><form method="post">{% csrf_token %}
+{% if form.non_field_errors %}<div class="dispatch-message" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% for field in form.hidden_fields %}{{ field }}{{ field.errors }}{% endfor %}
+<div class="dispatch-fields">{% for field in form.visible_fields %}<div class="dispatch-field {% if field.errors %}has-error{% endif %}">{{ field.label_tag }}{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{{ field.errors }}</div>{% endfor %}</div>
+<div class="dispatch-actions"><button type="submit" class="dispatch-button primary">Guardar cambios</button><a class="dispatch-button secondary" href="{% url 'dispatch-board' %}#{{ request.resolver_match.kwargs.kind }}">Volver sin guardar</a></div></form></section>
+{% if form.instance.pk %}<section class="dispatch-panel dispatch-danger"><h2>Eliminar registro</h2><p>Esta acción no puede deshacerse. Los registros protegidos por relaciones existentes no se eliminarán.</p><details><summary>Mostrar opción de eliminación</summary><form method="post" action="{% url 'dispatch-delete' request.resolver_match.kwargs.kind form.instance.pk %}">{% csrf_token %}<p>¿Confirmas que deseas eliminar este registro?</p><button type="submit" class="dispatch-button danger">Confirmar eliminación</button></form></details></section>{% endif %}
+{% endblock %}

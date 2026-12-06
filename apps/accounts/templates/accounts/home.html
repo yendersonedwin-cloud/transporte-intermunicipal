@@ -1,5 +1,43 @@
-{% extends "accounts/base.html" %}
-{% load i18n %}
-{% block content %}<h1>{% translate "Mi cuenta" %}</h1><p>{{ user.name }}<br>{{ user.email }}</p>
-<a href="{% url 'payment-tickets' %}">{% translate "Mis tiquetes" %}</a> <p><a href="{% url 'accounts:change' %}">{% translate "Cambiar contraseña" %}</a></p>
-<form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button>{% translate "Cerrar sesión" %}</button></form>{% endblock %}
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Mi cuenta · Vía Andina{% endblock %}
+{% block styles %}{{ block.super }}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&display=swap">
+<link rel="stylesheet" href="{% static 'accounts/profile.css' %}?v=1">
+{% endblock %}
+{% block content %}
+<div class="scenic-background scenic-medium">
+<section class="site-wrap va-profile" aria-labelledby="profile-title">
+  <header class="vp-heading"><span class="eyebrow green">TU ESPACIO PERSONAL</span><h1 id="profile-title">¡Hola, {{ user.get_short_name }}!</h1><p>Administra tu información y prepárate para tu próxima aventura.</p></header>
+  <div class="vp-banner">
+    <div class="vp-avatar" aria-hidden="true">{{ user.name|first|upper|default:'U' }}{% if ' ' in user.name %}{{ user.name.split|last|first|upper }}{% endif %}</div>
+    <div class="vp-identity"><h2>{{ user.name|default:user.email }}</h2><p>{{ user.email }}</p><span>Tu cuenta Vía Andina</span></div>
+    <span class="material-symbols-outlined vp-banner-icon" aria-hidden="true">account_circle</span>
+  </div>
+  <div class="vp-grid">
+    <section class="vp-panel" aria-labelledby="personal-title">
+      <header class="vp-section-head"><span class="material-symbols-outlined" aria-hidden="true">badge</span><div><h2 id="personal-title">Datos personales</h2><p>Información asociada a tu cuenta.</p></div></header>
+      <dl class="vp-details">
+        <div><span class="material-symbols-outlined" aria-hidden="true">person</span><dt>Nombre completo</dt><dd>{{ user.name|default:'No registrado' }}</dd></div>
+        <div><span class="material-symbols-outlined" aria-hidden="true">mail</span><dt>Correo electrónico</dt><dd>{{ user.email }}</dd></div>
+        <div><span class="material-symbols-outlined" aria-hidden="true">badge</span><dt>Tipo de documento</dt><dd>{{ user.get_document_type_display|default:'No registrado' }}</dd></div>
+        <div><span class="material-symbols-outlined" aria-hidden="true">fingerprint</span><dt>Número de documento</dt><dd>{{ user.document|default:'No registrado' }}</dd></div>
+        <div><span class="material-symbols-outlined" aria-hidden="true">phone</span><dt>Celular</dt><dd>{{ user.phone|default:'No registrado' }}</dd></div>
+      </dl>
+    </section>
+    <div class="vp-side">
+      <section class="vp-panel" aria-labelledby="trips-title">
+        <h2 id="trips-title">Tus viajes</h2>
+        <a class="vp-action" href="{% url 'payment-tickets' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">confirmation_number</span><span><strong>Mis tiquetes</strong><small>Consulta y administra tus viajes.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
+        <a class="vp-action" href="{% url 'trip-search' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">search</span><span><strong>Buscar viajes</strong><small>Encuentra tu próximo destino.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
+      </section>
+      <section class="vp-panel" aria-labelledby="security-title">
+        <h2 id="security-title">Acceso y seguridad</h2>
+        <a class="vp-action" href="{% url 'accounts:change' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">lock</span><span><strong>Cambiar contraseña</strong><small>Protege el acceso a tu cuenta.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
+      </section>
+      <form class="vp-panel vp-logout" method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button class="vp-action" type="submit"><span class="material-symbols-outlined vp-icon" aria-hidden="true">logout</span><span><strong>Cerrar sesión</strong></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></button></form>
+    </div>
+  </div>
+</section>
+</div>
+{% endblock %}

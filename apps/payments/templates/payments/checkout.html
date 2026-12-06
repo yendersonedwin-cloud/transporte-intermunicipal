@@ -1,10 +1,48 @@
-{% extends "bookings/base.html" %}{% load i18n %}
-{% block title %}{% translate "Pago simulado" %}{% endblock %}
-{% block content %}<h1>{% translate "Pago simulado" %}</h1><section class="panel narrow">
-<h2>{{ purchase.trip.route }}</h2><p>{{ purchase.trip.departure|date:"d/m/Y H:i" }}</p>
-<ul>{% for seat in purchase.seats.all %}<li>{{ seat.passenger.name }} · {% translate "Silla" %} {{ seat.number }}</li>{% endfor %}</ul>
-<p>{% translate "Total" %} <strong>{{ purchase.total }} COP</strong></p>
-{% if purchase.status == "PENDING" %}<p>{% translate "Reserva válida hasta" %} {{ purchase.expires_at|date:"H:i:s" }}. {% translate "Esta demostración no mueve dinero." %}</p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Confirmar pago simulado" %}</button></form>
-{% else %}<p>{{ purchase.get_status_display }}</p>{{ form.non_field_errors }}{% endif %}
-<p><a href="{% url 'booking-detail' purchase.pk %}">{% translate "Ver mi reserva" %}</a></p></section>{% endblock %}
+{% extends 'bookings/seat_base.html' %}
+{% load static l10n %}
+{% block title %}Completa tu compra · Vía Andina{% endblock %}
+{% block styles %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'bookings/checkout.css' %}?v=3">
+{% endblock %}
+{% block booking_content %}
+<a class="booking-back" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
+<nav class="booking-progress" aria-label="Progreso de compra"><span class="done">1. Viaje</span><span class="done">2. Sillas</span><span class="done">3. Pasajeros</span><span aria-current="step">4. Pago</span></nav>
+<div class="booking-heading"><span class="eyebrow green">UN ÚLTIMO PASO PARA TU AVENTURA</span><h1>Completa tu compra</h1><p class="muted">Selecciona tu medio de pago y confirma tu viaje.</p></div>
+{% if form.non_field_errors %}<div class="booking-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% if purchase.status == 'PENDING' %}
+<section class="checkout-clock booking-panel" id="checkout-clock" data-expires="{{ purchase.expires_at|date:'U' }}" data-server-now="{% now 'U' %}">
+<div class="clock-icon"><span class="material-symbols-outlined" aria-hidden="true">schedule</span></div>
+<div class="clock-copy"><strong id="clock-title">Tu reserva sigue activa</strong><p class="muted" id="clock-message">Completa el pago antes de las {{ purchase.expires_at|date:'H:i:s' }}.</p></div>
+<strong id="checkout-countdown" class="clock-value" role="timer" aria-label="Tiempo restante">--:--</strong>
+<progress id="checkout-progress" max="600" value="0" aria-label="Tiempo restante respecto a diez minutos" hidden></progress>
+<p id="checkout-expired" role="status" hidden>El plazo terminó. <a href="{% url 'booking-detail' purchase.pk %}">Consultar estado de la reserva →</a></p>
+</section>
+{% endif %}
+<form method="post" id="checkout-form" class="booking-columns checkout-columns">
+{% csrf_token %}
+<section class="booking-panel checkout-methods">
+{% if purchase.status == 'PENDING' %}
+<h2>¿Cómo quieres pagar?</h2><p class="muted">Selecciona el medio que prefieras para confirmar tu viaje.</p>
+<fieldset class="payment-options"><legend class="checkout-sr">Medio de pago</legend>
+{% for value, label in form.method.field.choices %}
+<label class="payment-option"><input type="radio" name="{{ form.method.html_name }}" value="{{ value }}" required {% if form.method.value == value %}checked{% elif not form.is_bound and forloop.first %}checked{% endif %}>
+<span class="payment-option-icon material-symbols-outlined" aria-hidden="true">{% if value == 'CARD' %}credit_card{% else %}account_balance{% endif %}</span><span class="payment-option-copy"><strong>{{ label }}</strong><small>{% if value == 'CARD' %}Crédito o débito{% else %}Pago desde tu banco{% endif %}</small></span></label>
+{% endfor %}</fieldset><noscript><p class="muted">Activa JavaScript para continuar con el pago.</p></noscript>
+{% if form.method.errors %}<div class="booking-alert" role="alert">{{ form.method.errors }}</div>{% endif %}
+<div class="payment-preview" data-preview="CARD"><div class="demo-card"><div class="demo-card-top"><strong>Vía Andina</strong><span class="material-symbols-outlined" aria-hidden="true">contactless</span></div><div class="demo-chip" aria-hidden="true"></div><div class="demo-digits">•••• &nbsp; •••• &nbsp; •••• &nbsp; 0000</div><small>CRÉDITO O DÉBITO</small></div><p class="muted">Tarjetas de crédito y débito.</p></div>
+<div class="payment-preview pse-preview" data-preview="PSE"><span class="material-symbols-outlined" aria-hidden="true">account_balance</span><h3>Pago mediante PSE</h3><p>Paga a través de tu cuenta bancaria.</p></div>
+<div class="checkout-notice"><span class="material-symbols-outlined" aria-hidden="true">info</span><div><strong>Información del pago</strong><p>Verifica el itinerario y el valor total antes de continuar.</p></div></div>
+{% else %}
+<h2>Estado de la reserva</h2><p>{{ purchase.get_status_display }}</p><p class="muted">Esta reserva ya no está disponible para iniciar un pago.</p><a class="pill outline" href="{% url 'booking-detail' purchase.pk %}">Consultar reserva →</a>
+{% endif %}
+</section>
+<aside class="booking-panel booking-summary checkout-summary"><span class="eyebrow green">RESUMEN DE COMPRA</span><h2>Tu próximo viaje</h2><p class="summary-route">{{ purchase.trip.route }}</p>
+<div class="booking-times checkout-times"><div><small>Salida · {{ purchase.trip.departure|date:'d/m/Y' }}</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div><span aria-hidden="true">→</span><div><small>Llegada · {{ purchase.trip.arrival|date:'d/m/Y' }}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div></div>
+<div class="summary-line"><span>Reserva</span><strong>#{{ purchase.pk }}</strong></div><div class="summary-line"><span>Pasajeros</span><strong>{{ purchase.seats.count }}</strong></div>
+<ul class="checkout-passengers">{% for seat in purchase.seats.all %}<li><span>{{ seat.passenger.name }}</span><span class="chosen-chip">Silla {{ seat.number }}</span></li>{% endfor %}</ul>
+<div class="booking-total"><span>{% if purchase.status == 'PENDING' %}Total a pagar{% else %}Total de la reserva{% endif %}</span><strong>${{ purchase.total|floatformat:'-2g' }} COP</strong></div>
+{% if purchase.status == 'PENDING' %}<button class="pill booking-continue" id="checkout-submit" type="submit" disabled>Confirmar pago →</button><p class="checkout-submit-note muted" id="checkout-submit-note">Tu compra se confirmará cuando el pago sea aprobado.</p><p class="checkout-test-note">Modo de prueba · No se realizan cobros reales.</p>{% elif purchase.status == 'CONFIRMED' %}<a class="pill booking-continue" href="{% url 'payment-tickets' %}">Ver mis tiquetes →</a>{% else %}<a class="pill booking-continue" href="{% url 'trip-search' %}#results">Buscar otro viaje →</a>{% endif %}
+</aside></form>
+{% endblock %}
+{% block scripts %}{{ block.super }}<script defer src="{% static 'bookings/checkout.js' %}?v=3"></script>{% endblock %}

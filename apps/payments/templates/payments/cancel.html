@@ -1,9 +1,18 @@
-{% extends "bookings/base.html" %}{% load i18n %}
-{% block title %}{% translate "Cancelar tiquete" %}{% endblock %}
-{% block content %}<h1>{% translate "Cancelar tiquete" %}</h1><section class="panel narrow">
-<h2>{{ ticket.reservation.trip.route }}</h2><p>{{ ticket.reservation.passenger.name }} · {% translate "Silla" %} {{ ticket.reservation.number }}</p>
-{% if form %}<p>{% translate "Importe del tiquete" %}: {{ ticket.reservation.price }} COP</p>
-<p>{% translate "Recibirás" %} <strong>{{ amount }} COP ({{ percentage }} %)</strong></p>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>{% translate "Confirmar cancelación" %}</button></form>
-{% else %}<p role="alert">{{ error }}</p>{% endif %}
-<p><a href="{% url 'payment-tickets' %}">{% translate "Volver a mis tiquetes" %}</a></p></section>{% endblock %}
+{% extends 'bookings/seat_base.html' %}
+{% load static %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'bookings/tickets.css' %}?v=1">{% endblock %}
+{% block title %}Cancelar tiquete · Vía Andina{% endblock %}
+{% block booking_content %}
+<section class="va-tickets va-cancellation">
+<a class="booking-back" href="{% url 'payment-tickets' %}">← Volver a mis tiquetes</a>
+<header class="vt-heading"><div><span class="eyebrow green">ADMINISTRA TU VIAJE</span><h1>Cancelar tiquete</h1><p>Revisa las condiciones y el importe de devolución antes de continuar.</p></div></header>
+{% with seat=ticket.reservation trip=ticket.reservation.trip %}
+<div class="vt-cancel-grid">
+<div class="vt-panel"><span class="eyebrow green">TIQUETE #{{ ticket.pk }}</span><h2>{{ trip.route.origin }} → {{ trip.route.destination }}</h2><div class="vt-route"><div><small>SALIDA</small><strong>{{ trip.departure|date:'H:i' }}</strong><small>{{ trip.departure|date:'d/m/Y' }}</small></div><div class="vt-route-icon"><span class="material-symbols-outlined" aria-hidden="true">directions_bus</span><span aria-hidden="true">⟶</span></div><div><small>LLEGADA</small><strong>{{ trip.arrival|date:'H:i' }}</strong><small>{{ trip.arrival|date:'d/m/Y' }}</small></div></div><div class="vt-passenger"><span class="material-symbols-outlined" aria-hidden="true">person</span><div><small>Pasajero</small><strong>{{ seat.passenger.name }}</strong></div><span class="vt-seat">Silla {{ seat.number }}</span></div>
+<h3>Política de cancelación</h3><dl class="vt-policy"><div><dt>Más de 24 horas antes de salir</dt><dd>90 %</dd></div><div><dt>Entre 2 y 24 horas antes de salir</dt><dd>50 %</dd></div><div><dt>Menos de 2 horas antes de salir</dt><dd>0 %</dd></div></dl><p class="vt-muted">No se permiten cancelaciones después de la salida.</p></div>
+<div class="vt-panel"><span class="eyebrow green">RESUMEN DEL REEMBOLSO</span><h2>Detalle de la cancelación</h2>
+{% if form %}<dl class="vt-policy"><div><dt>Valor original</dt><dd>${{ seat.price|floatformat:'-2g' }} COP</dd></div><div><dt>Porcentaje aplicable</dt><dd>{{ percentage }} %</dd></div></dl><div class="vt-total"><span>Total a recibir</span><strong>${{ amount|floatformat:'-2g' }} COP</strong></div>
+<div class="vt-warning" role="note"><span class="material-symbols-outlined" aria-hidden="true">warning</span><div><strong>{% if percentage == 0 %}Esta cancelación no tiene reembolso{% else %}Antes de cancelar{% endif %}</strong><p>Al confirmar, perderás tu silla. Esta acción no se puede deshacer.</p></div></div>
+<form method="post" class="vt-cancel-form">{% csrf_token %}{{ form.percentage }}{{ form.percentage.errors }}{{ form.non_field_errors }}<label for="{{ form.reason.id_for_label }}">Motivo de cancelación (opcional)</label>{{ form.reason }}{{ form.reason.errors }}<button class="vt-danger" type="submit">Confirmar cancelación</button><a class="vt-outline" href="{% url 'payment-tickets' %}">Conservar mi tiquete</a></form>
+{% else %}<div class="vt-warning" role="alert"><span class="material-symbols-outlined" aria-hidden="true">info</span><div><strong>No se pudo continuar</strong><p>{{ error }}</p></div></div><a class="pill" href="{% url 'payment-cancel' ticket.pk %}">Consultar nuevamente</a><a class="vt-outline" href="{% url 'payment-tickets' %}">Volver a mis tiquetes</a>{% endif %}
+</div></div>{% endwith %}</section>{% endblock %}
