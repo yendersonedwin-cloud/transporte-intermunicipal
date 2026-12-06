@@ -13,3 +13,84 @@
   .footer-layout { gap: 14px; }
   .site-footer nav { gap: 10px 16px; font-size: .85rem; }
 }
+
+/* ========================================
+   REUSABLE SCENIC BACKGROUND
+   ======================================== */
+
+.scenic-background {
+    --scenic-image: url("../images/scenic-background.png");
+    --scenic-opacity: 0.16;
+
+    position: relative;
+    isolation: isolate;
+    background-color: #f3f7f3;
+}
+
+/* Scenic photography */
+
+.scenic-background::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -2;
+
+    background-image: var(--scenic-image);
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+
+    opacity: var(--scenic-opacity);
+    filter: saturate(0.65) blur(1px);
+
+    pointer-events: none;
+}
+
+/* Soft overlay */
+
+.scenic-background::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+
+    background:
+        radial-gradient(
+            ellipse at 10% 0%,
+            rgba(13, 110, 78, 0.10),
+            transparent 45%
+        ),
+        linear-gradient(
+            180deg,
+            rgba(250, 250, 247, 0.10),
+            rgba(250, 250, 247, 0.20)
+        );
+
+    pointer-events: none;
+}
+
+/* Background intensity variants */
+
+.scenic-subtle {
+    --scenic-opacity: 0.10; 
+}
+
+.scenic-medium {
+    --scenic-opacity: 0.25;
+}
+
+.scenic-strong {
+    --scenic-opacity: 0.30;
+}
+
+/* Mobile adjustments */
+
+@media (max-width: 768px) {
+
+    .scenic-background::before {
+        background-position: 65% center;
+        background-size: cover;
+        opacity: calc(var(--scenic-opacity) * 0.75);
+        filter: saturate(0.6);
+    }
+}

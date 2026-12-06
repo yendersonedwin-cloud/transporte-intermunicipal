@@ -1,8 +1,81 @@
-{% extends "bookings/base.html" %}{% load i18n %}
-{% block content %}<p class="steps">{% translate "Viaje" %}　›　{% translate "Sillas" %}　›　<b>{% translate "Pasajeros" %}</b>　›　{% translate "Pago" %}</p>
-<h1>{% translate "Datos de los pasajeros" %}</h1>
-<form class="panel narrow" method="post">{% csrf_token %}<input type="hidden" name="step" value="reserve">
-<p>{{ trip.route }} · {{ trip.departure|date:"d/m/Y H:i" }}</p>
-{% for number,form in rows %}<fieldset><legend>{% translate "Silla" %} {{ number }}</legend><input type="hidden" name="seat" value="{{ number }}">{{ form.as_p }}</fieldset>{% endfor %}
-<p>{% translate "Total" %} <strong>{{ total }} COP</strong></p><button>{% translate "Confirmar reserva" %}</button>
-<p><a href="{% url 'booking-seats' trip.pk %}">{% translate "Volver al mapa" %}</a></p></form>{% endblock %}
+{% extends 'bookings/seat_base.html' %}
+{% load static l10n %}
+{% block title %}Datos de pasajeros · Vía Andina{% endblock %}
+{% block styles %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'bookings/passengers.css' %}?v=1">
+{% endblock %}
+{% block booking_content %}
+<a class="booking-back" href="{% url 'booking-seats' trip.pk %}">← Volver a las sillas</a>
+<nav class="booking-progress" aria-label="Progreso de compra">
+    <span class="done">1. Viaje</span><span class="done">2. Sillas</span>
+    <span aria-current="step">3. Pasajeros</span><span>4. Pago</span>
+</nav>
+<div class="booking-heading">
+    <span class="eyebrow green">ESTAMOS CADA VEZ MÁS CERCA</span>
+    <h1>¿Quiénes van a viajar?</h1>
+    <p class="muted">Ingresa los datos tal como aparecen en el documento de cada viajero.</p>
+</div>
+<form method="post" class="booking-columns passenger-flow" id="passenger-form">
+    {% csrf_token %}
+    <input type="hidden" name="step" value="reserve">
+    <section class="booking-panel" aria-labelledby="passenger-title">
+        <div class="passenger-section-head">
+            <h2 id="passenger-title">Información de pasajeros</h2>
+            <span class="passenger-counter" id="passenger-counter" aria-live="polite" hidden></span>
+        </div>
+        <progress class="passenger-progress" id="passenger-progress" max="{{ rows|length }}" value="0" aria-label="Formularios completos" hidden></progress>
+        <div class="passenger-list">
+            {% for number, form in rows %}
+            <details class="passenger-card" open data-passenger>
+                <summary>
+                    <span class="passenger-index">{{ forloop.counter }}</span>
+                    <span class="passenger-heading"><strong>Pasajero {{ forloop.counter }}</strong><small class="passenger-state">Datos del viajero</small></span>
+                    <span class="chosen-chip">Silla {{ number }}</span>
+                    <span class="passenger-chevron" aria-hidden="true">⌄</span>
+                </summary>
+                <div class="passenger-body">
+                    <input type="hidden" name="seat" value="{{ number }}">
+                    {% if user.name and user.document and user.document_type %}
+                    <button type="button" class="passenger-fill" hidden data-fill-name="{{ user.name }}" data-fill-type="{{ user.document_type }}" data-fill-document="{{ user.document }}">Usar mis datos</button>
+                    {% endif %}
+                    {{ form.non_field_errors }}
+                    <div class="passenger-fields">
+                        {% for field in form %}
+                        <div class="passenger-field {% if field.name == 'name' %}passenger-wide{% endif %}">
+                            {{ field.label_tag }}
+                            {{ field }}
+                            {% if field.help_text %}<small class="muted" id="{{ field.auto_id }}_helptext">{{ field.help_text }}</small>{% endif %}
+                            {{ field.errors }}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% if not forloop.last %}<button type="button" class="passenger-next" hidden>Siguiente pasajero →</button>{% endif %}
+                </div>
+            </details>
+            {% endfor %}
+        </div>
+    </section>
+    <aside class="booking-panel booking-summary" aria-labelledby="passenger-summary-title">
+        <span class="eyebrow green">TU VIAJE</span>
+        <h2 id="passenger-summary-title">Resumen del viaje</h2>
+        <p class="summary-route">{{ trip.route }}</p>
+        <div class="booking-times passenger-times">
+            <div><small>Salida · {{ trip.departure|date:'d/m/Y' }}</small><strong>{{ trip.departure|date:'H:i' }}</strong></div>
+            <span aria-hidden="true">→</span>
+            <div><small>Llegada · {{ trip.arrival|date:'d/m/Y' }}</small><strong>{{ trip.arrival|date:'H:i' }}</strong></div>
+        </div>
+        <div class="summary-line"><span>Tarifa por pasajero</span><strong>${{ trip.price|floatformat:'-2g' }} COP</strong></div>
+        <div class="summary-line"><span>Pasajeros</span><strong>{{ rows|length }}</strong></div>
+        <div class="chosen-seats">{% for number, form in rows %}<span class="chosen-chip">Silla {{ number }}</span>{% endfor %}</div>
+        <div class="booking-total"><span>Total</span><strong>${{ total|floatformat:'-2g' }} COP</strong></div>
+        <p class="muted passenger-hint">Verifica los datos antes de confirmar.</p>
+        <button type="submit" class="pill booking-continue" id="confirm-reservation">Confirmar reserva →</button>
+        <div class="reservation-note"><span class="material-symbols-outlined" aria-hidden="true">schedule</span><p>Las sillas aún no están apartadas. Al confirmar la reserva tendrás hasta 10 minutos para pagar, sujeto a la hora de salida.</p></div>
+    </aside>
+</form>
+{% endblock %}
+{% block scripts %}
+{{ block.super }}
+<script defer src="{% static 'bookings/passengers.js' %}?v=1"></script>
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends 'base.html' %}{% load static %}
+{% block title %}Administración | Vía Andina{% endblock %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'routes/dispatch.css' %}?v=1">{% endblock %}
+{% block content %}
+<div class="dispatch-shell">
+  <aside class="dispatch-sidebar" aria-label="Administración">
+    <div class="dispatch-brand"><span>VÍA ANDINA</span><strong>Operaciones</strong></div>
+    <nav aria-label="Catálogos">
+      <a href="{% url 'dispatch-board' %}#trips" data-nav="trips">Viajes</a>
+      <a href="{% url 'dispatch-board' %}#routes" data-nav="routes">Rutas</a>
+      <a href="{% url 'dispatch-board' %}#buses" data-nav="buses">Buses</a>
+      <a href="{% url 'dispatch-board' %}#drivers" data-nav="drivers">Conductores</a>
+    </nav>
+    <a class="dispatch-back" href="{% url 'trip-search' %}">← Sitio web</a>
+  </aside>
+  <main class="dispatch-main" id="dispatch-main">
+    {% for message in messages %}<div class="dispatch-message" role="status">{{ message }}</div>{% endfor %}
+    {% block dispatch_content %}{% endblock %}
+  </main>
+</div>
+<script src="{% static 'routes/dispatch.js' %}?v=1" defer></script>
+{% endblock %}

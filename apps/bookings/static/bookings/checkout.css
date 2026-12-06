@@ -1,0 +1,74 @@
+/* Checkout: shared booking layout with local payment components. */
+.checkout-clock { display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:12px 16px; align-items:center; margin-bottom:20px; }
+.clock-icon,.payment-option-icon { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; color:var(--forest); background:var(--mint); flex-shrink:0; font-size:24px; }
+.clock-copy p { margin:3px 0 0; font-size:.87rem; }
+.clock-value { color:var(--emerald); font-size:clamp(1.5rem,4vw,2rem); font-variant-numeric:tabular-nums; }
+.checkout-clock progress { grid-column:1/-1; width:100%; height:8px; border:0; border-radius:10px; overflow:hidden; accent-color:var(--emerald); }
+.checkout-clock progress::-webkit-progress-bar { background:#e3ebe5; border-radius:10px; }
+.checkout-clock progress::-webkit-progress-value { background:var(--emerald); border-radius:10px; transition:width .3s; }
+.checkout-clock.is-urgent { background:#fff7eb; border-color:#ebcc9d; }
+.checkout-clock.is-urgent .clock-value { color:#95510c; }
+.checkout-clock.is-urgent progress { accent-color:#b66a14; }
+.checkout-clock.is-urgent progress::-webkit-progress-value { background:#b66a14; }
+.checkout-clock.is-expired { background:#fff0ee; border-color:#efc4bf; }
+.checkout-clock.is-expired .clock-value { color:#9c2922; }
+#checkout-expired { grid-column:1/-1; margin:0; }
+.checkout-methods > p { margin:4px 0 18px; }
+.payment-options { border:0; padding:0; margin:0; min-width:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.payment-option { display:flex; flex-wrap:wrap; align-items:center; gap:10px; border:1px solid var(--line); background:#fff; padding:14px; border-radius:14px; cursor:pointer; transition:background .2s,border-color .2s; min-width:0; }
+.payment-option:has(input:checked) { background:#edf6ef; border-color:var(--emerald); box-shadow:0 0 0 1px var(--emerald); }
+.payment-option:focus-within { outline:2px solid var(--amber); outline-offset:3px; }
+.payment-option input { accent-color:var(--emerald); width:18px; height:18px; margin:0; flex-shrink:0; }
+.payment-option-copy { flex:1; min-width:0; }
+.payment-option-copy strong,.payment-option-copy small { display:block; }
+.payment-option-copy small { color:var(--muted); font-size:.78rem; }
+.payment-preview { margin-top:22px; }
+.payment-preview > p { font-size:.85rem; margin-bottom:0; }
+.demo-card { width:min(100%,340px); aspect-ratio:1.7; margin-inline:auto; border-radius:20px; padding:clamp(15px,3vw,24px); color:#fff; background:radial-gradient(ellipse at 100% 0%,#369378,transparent 65%),linear-gradient(145deg,#084536,#0d6e4e); box-shadow:0 12px 24px #08453630; display:flex; flex-direction:column; justify-content:space-between; gap:8px; }
+.demo-card-top { display:flex; align-items:center; justify-content:space-between; }
+.demo-chip { width:38px; height:29px; border-radius:6px; background:repeating-linear-gradient(90deg,#d8bb79 0 10px,#bfa56d 11px 12px); border:1px solid #f2d9a5; }
+.demo-digits { font-size:clamp(.85rem,2.5vw,1.15rem); letter-spacing:.04em; }
+.demo-card small { font-size:.65rem; letter-spacing:.12em; }
+.pse-preview { text-align:center; background:#edf4ef; border:1px solid var(--line); border-radius:16px; padding:24px 16px; color:var(--forest); }
+.pse-preview > span { font-size:38px; }
+.pse-preview h3 { margin:8px 0; }
+.pse-preview p { margin:0; }
+.checkout-notice { display:flex; align-items:flex-start; gap:10px; background:#fff7e9; border:1px solid #efdbb7; color:#70470e; padding:14px; border-radius:12px; margin-top:22px; font-size:.85rem; }
+.checkout-notice p { margin:4px 0 0; }
+.checkout-times { padding:12px 0; border-bottom:1px solid var(--line); margin-bottom:8px; justify-content:space-between; }
+.checkout-passengers { list-style:none; padding:0; margin:4px 0; display:grid; gap:8px; }
+.checkout-passengers li { display:flex; align-items:center; justify-content:space-between; gap:10px; font-size:.87rem; }
+.checkout-passengers li > span:first-child { overflow-wrap:anywhere; min-width:0; }
+.checkout-passengers .chosen-chip { white-space:nowrap; }
+.checkout-submit-note { font-size:.78rem; margin-bottom:0; }
+.checkout-sr { position:absolute; width:1px; height:1px; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+.checkout-columns [hidden],.checkout-clock [hidden] { display:none!important; }
+@media(max-width:560px) { .checkout-clock { grid-template-columns:auto minmax(0,1fr) auto; gap:8px; padding:14px; } .clock-icon { width:34px;height:34px;font-size:19px; } .clock-copy strong { font-size:.85rem; } .clock-copy p { font-size:.73rem; } .clock-value { font-size:1.35rem; } .payment-options { grid-template-columns:1fr; gap:9px; } .payment-option { flex-wrap:nowrap; padding:12px; } .checkout-times { gap:8px; } }
+@media(prefers-reduced-motion:reduce) { .checkout-clock progress::-webkit-progress-value,.payment-option { transition:none; } }
+
+.checkout-test-note{font-size:.72rem;color:var(--muted);text-align:center;margin:10px 0 0;}
+.checkout-notice{background:#edf4ef;border-color:#dce3dd;color:var(--forest);font-size:.8rem;}
+.payment-option{flex-wrap:nowrap;}
+.payment-option-icon{width:36px;height:36px;font-size:21px;}
+@media(max-width:1050px){.payment-options{grid-template-columns:1fr;}}
+
+/* Compact payment layout, scoped to this view. */
+.checkout-clock.booking-panel{padding:16px 22px;margin-bottom:22px;}
+.checkout-clock .clock-copy strong{color:#084536;}
+.checkout-columns .payment-options{grid-template-columns:1fr;gap:10px;}
+.checkout-columns .payment-option{display:flex;align-items:center;flex-wrap:nowrap;padding:12px 15px;gap:12px;border-radius:13px;}
+.checkout-columns .payment-option:hover{border-color:#0d6e4e;background:#f3f8f4;}
+.checkout-columns .payment-option input{order:3;margin-left:auto;}
+.checkout-columns .payment-option-icon{background:#e3f1e9;color:#084536;width:42px;height:42px;}
+.checkout-columns .payment-option-copy strong{font-size:.94rem;color:#084536;}
+.checkout-columns .payment-option-copy small{font-size:.79rem;}
+.checkout-columns .payment-preview{display:none;margin-top:18px;}
+.checkout-columns:has(input[value="CARD"]:checked) [data-preview="CARD"]{display:block;}
+.checkout-columns:has(input[value="PSE"]:checked) [data-preview="PSE"]{display:block;}
+.checkout-columns [data-preview][hidden]{display:none!important;}
+.checkout-columns .demo-card{width:min(100%,310px);border-radius:17px;}
+.checkout-columns .payment-preview > p{text-align:center;margin-top:9px;}
+.checkout-columns .checkout-notice{margin-top:16px;padding:12px;background:#f3f7f3;color:#45514b;}
+.checkout-columns .checkout-submit-note{text-align:center;margin-top:10px;}
+.checkout-columns .checkout-summary .booking-total{margin-bottom:14px;}
+@media(max-width:560px){.checkout-clock.booking-panel{padding:14px;}.checkout-columns .payment-option{padding:10px;gap:8px;}.checkout-columns .payment-option-icon{width:36px;height:36px;}.checkout-columns .demo-card{max-width:280px;}}
