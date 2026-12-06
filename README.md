@@ -1,73 +1,508 @@
 # Vía Andina — Sistema de transporte intermunicipal
 
-Proyecto académico para consultar viajes, comprar tiquetes y gestionar despachos. Una persona puede comprar para varios pasajeros y cancelar cada tiquete por separado.
+Sistema web académico para consultar viajes, comprar tiquetes,
+gestionar reservas y administrar despachos de transporte intermunicipal.
 
-**Estado del proyecto.** Fase 1 validada con Python 3.12 y Django 5.2. La prueba de `GET /health/` responde con `{"status": "ok"}`. La conexión a PostgreSQL queda pendiente de verificación. El siguiente hito es iniciar sesión con correo.
+El sistema permite comprar tiquetes para varios pasajeros en una misma
+operación y cancelar cada tiquete de forma independiente.
 
-## Inicio rápido en Windows con PowerShell
+## Estado del proyecto
 
-Abre PowerShell en la carpeta que contiene `manage.py`. Si ya creaste el entorno `.venv` en la carpeta superior, usa ese mismo Python:
+Actualmente el proyecto cuenta con:
+
+- Registro y autenticación de usuarios mediante correo electrónico.
+- Administración de rutas, buses, conductores y viajes.
+- Consulta de viajes por origen, destino y fecha.
+- Selección de sillas y reservas temporales.
+- Simulación de pagos mediante tarjeta y PSE.
+- Emisión, cancelación y reembolso de tiquetes.
+- Liberación automática de reservas vencidas.
+- Entorno de desarrollo mediante Docker Compose.
+- Comando de carga de datos de demostración.
+- Makefile para simplificar las operaciones de desarrollo.
+- 39 pruebas automatizadas superadas en la validación de B2.
+
+La interfaz web y las pruebas finales de integración continúan
+en desarrollo.
+
+## Tecnologías utilizadas
+
+| Tecnología | Función |
+|---|---|
+| Python 3.12 | Lenguaje de programación |
+| Django 5.2 | Framework de desarrollo web |
+| Django REST Framework | Servicios y API |
+| PostgreSQL 16 | Base de datos relacional |
+| Redis 7 | Intermediario de mensajes |
+| Celery | Ejecución de tareas en segundo plano |
+| Celery Beat | Programación de tareas periódicas |
+| Docker | Contenedores de desarrollo |
+| Docker Compose | Orquestación de servicios |
+| Bootstrap | Diseño de interfaces web |
+| Pytest | Pruebas automatizadas |
+| GNU Make | Automatización de comandos |
+| Git y GitHub | Control de versiones |
+
+## 1. Requisitos previos
+
+Para ejecutar el proyecto mediante Docker se necesita:
+
+- Git.
+- Docker Desktop en Windows o Docker Engine en Linux.
+- Docker Compose.
+- GNU Make (opcional).
+
+No es necesario instalar PostgreSQL, Redis ni Python directamente
+en el equipo si se utiliza Docker.
+
+## 2. Descargar el proyecto
 
 ```powershell
-$python = "..\.venv\Scripts\python.exe"
+git clone https://github.com/yendersonedwin-cloud/transporte-intermunicipal.git
+
+cd transporte-intermunicipal
+
+git switch develop
 ```
 
-Para una instalación nueva con Python 3.12, crea el entorno dentro de la carpeta del proyecto y selecciona su ejecutable:
+Durante el desarrollo, utilizar la rama que corresponda a la tarea.
+La configuración de Docker debe estar disponible en la rama seleccionada.
+
+## 3. Configurar las variables de entorno
+
+Desde la carpeta que contiene manage.py y compose.yaml,
+crear el archivo .env si todavía no existe:
+
+```powershell
+Copy-Item .env.example .env
+```
+
+Abrir el archivo .env y configurar las siguientes variables:
+
+```dotenv
+DEMO_ADMIN_PASSWORD=
+DEMO_CLIENT_PASSWORD=
+```
+
+Asignar una contraseña diferente a cada cuenta de demostración.
+
+No utilizar contraseñas personales ni publicar el archivo .env
+en el repositorio.
+
+El archivo .env.example es únicamente una plantilla de configuración.
+
+## 4. Levantar el proyecto con Docker
+
+Iniciar Docker Desktop y ejecutar:
+
+```powershell
+docker compose up -d --build
+```
+
+Consultar el estado de los servicios:
+
+```powershell
+docker compose ps
+```
+
+Deben estar funcionando los siguientes servicios:
+
+| Servicio | Responsabilidad |
+|---|---|
+| web | Aplicación Django |
+| db | Base de datos PostgreSQL |
+| redis | Intermediario de mensajes |
+| worker | Ejecución de tareas Celery |
+| beat | Programación de tareas periódicas |
+
+## 5. Aplicar las migraciones
+
+```powershell
+docker compose exec web python manage.py migrate
+```
+
+Este comando prepara la estructura de la base de datos.
+
+## 6. Cargar datos de demostración
+
+```powershell
+docker compose exec web python manage.py seed_demo
+```
+
+El comando prepara los siguientes datos:
+
+| Elemento | Valor |
+|---|---|
+| Origen | Pamplona |
+| Destino | Cúcuta |
+| Duración estimada | 120 minutos |
+| Bus | DEM001 |
+| Capacidad | 20 sillas |
+| Conductor | Conductor de demostración |
+| Documento del conductor | DEMO-001 |
+| Precio por pasajero | $35.000 COP |
+| Horario inicial | Día siguiente a las 8:00 a. m. |
+
+La salida es programada mediante el servicio de despacho,
+respetando las validaciones del sistema.
+
+El comando reutiliza los registros existentes y evita crear
+duplicados durante ejecuciones consecutivas.
+
+Si existe un viaje futuro que coincide con los datos de
+demostración, se reutiliza. Cuando deja de existir una salida
+futura coincidente, se programa una nueva.
+
+## 7. Acceder a la aplicación
+
+Página principal:
+
+http://localhost:8000/
+
+Panel administrativo:
+
+http://localhost:8000/admin/
+
+Comprobación de disponibilidad:
+
+http://localhost:8000/health/
+
+### Cuentas de demostración
+
+| Rol | Correo | Contraseña |
+|---|---|---|
+| Administrador | admin@viaandina.example | DEMO_ADMIN_PASSWORD |
+| Cliente | cliente@viaandina.example | DEMO_CLIENT_PASSWORD |
+
+Las contraseñas corresponden a los valores definidos en el
+archivo .env de cada integrante.
+
+Estas cuentas son exclusivas del entorno de desarrollo y demostración.
+
+Si las cuentas ya existen, seed_demo conserva sus contraseñas
+y no modifica sus permisos.
+
+## 8. Automatización mediante Makefile
+
+Si GNU Make está instalado, se pueden utilizar los siguientes comandos:
+
+| Comando | Descripción |
+|---|---|
+| make up | Iniciar los servicios |
+| make down | Detener y retirar los contenedores |
+| make build | Reconstruir las imágenes e iniciar los servicios |
+| make restart | Reiniciar los servicios |
+| make ps | Consultar el estado de los servicios |
+| make logs | Consultar registros en tiempo real |
+| make migrate | Aplicar migraciones |
+| make seed | Cargar datos de demostración |
+| make test | Ejecutar las pruebas automatizadas |
+| make shell | Abrir la consola de Django |
+| make check | Verificar la configuración de Django |
+
+### Instalación rápida mediante Make
+
+```powershell
+make build
+make migrate
+make seed
+make check
+```
+
+Make es opcional. Todos estos procedimientos también pueden
+realizarse directamente mediante Docker Compose.
+
+## 9. Pruebas automatizadas
+
+Ejecutar todas las pruebas:
+
+```powershell
+make test
+```
+
+Alternativamente:
+
+```powershell
+docker compose exec web python -m pytest -v
+```
+
+El entorno de pruebas utiliza config.settings.test mediante
+la configuración de pyproject.toml.
+
+Por defecto se utiliza SQLite en memoria.
+Las pruebas específicas de PostgreSQL pueden configurarse
+mediante TEST_DATABASE_URL.
+
+### Última validación de B2
+
+- 39 pruebas superadas.
+- Configuración de Django sin errores.
+- Datos de demostración verificados.
+- Viaje visible desde el buscador.
+- 20 sillas disponibles en el viaje.
+- Autenticación con ambos roles verificada.
+- Ejecuciones consecutivas de seed_demo sin duplicados.
+
+La cobertura de servicios y las pruebas finales de concurrencia
+se verificarán en la etapa de integración y entrega.
+
+## 10. Automatización de reservas
+
+La liberación de reservas vencidas utiliza tres componentes:
+
+- Redis como intermediario de mensajes.
+- Celery Worker para ejecutar las tareas.
+- Celery Beat para programar su ejecución periódica.
+
+Las reservas tienen una duración de 10 minutos.
+
+Celery Beat está configurado para ejecutar la tarea de
+expiración cada 30 segundos en el entorno Docker.
+
+Para consultar los registros:
+
+```powershell
+docker compose logs -f worker beat
+```
+
+## 11. Persistencia de datos
+
+PostgreSQL utiliza un volumen administrado por Docker para
+conservar la información de la aplicación.
+
+Para detener el entorno:
+
+```powershell
+docker compose down
+```
+
+Este comando conserva los volúmenes.
+
+No utilizar docker compose down -v a menos que se quiera
+eliminar intencionalmente la base de datos del entorno.
+
+Si se modifica COMPOSE_PROJECT_NAME, Docker puede utilizar
+un conjunto diferente de contenedores y volúmenes.
+
+## 12. Desarrollo sin Docker
+
+Para quienes prefieran trabajar con Python directamente,
+se conserva la alternativa de desarrollo local.
+
+Crear un entorno virtual:
 
 ```powershell
 py -3.12 -m venv .venv
-$python = ".\.venv\Scripts\python.exe"
 ```
 
-Con el ejecutable elegido, instala las dependencias y comprueba la fase 1:
+Activarlo:
 
 ```powershell
-& $python -m pip install -r requirements-dev.txt
-& $python manage.py check --settings=config.settings.test
-& $python manage.py test apps.core --settings=config.settings.test
+.\.venv\Scripts\Activate.ps1
 ```
 
-La prueba usa SQLite en memoria. El resultado esperado es `Ran 1 test` y `OK`.
+Instalar dependencias:
 
-Para el desarrollo con PostgreSQL, copia `.env.example` a `.env` y configura `DATABASE_URL` con los datos de tu instalación local. La fase 2 incorporará el usuario personalizado y sus primeras migraciones.
+```powershell
+python -m pip install -r requirements-dev.txt
+```
 
-## Alcance y reglas del servicio
+Configurar .env con los datos de PostgreSQL y Redis locales.
 
-- Consulta pública por origen, destino y fecha. Solo el cliente autenticado puede comprar y únicamente el titular puede cancelar sus tiquetes.
-- Cada compra reúne entre uno y cinco pasajeros del mismo viaje. Se registra nombre, documento y silla de cada persona.
-- Una silla admite una ocupación vigente por viaje. La reserva vence a los diez minutos. Se emite un tiquete por pasajero tras la confirmación del pago y con reserva vigente.
-- La pasarela simulada representa la validación externa de tarjeta o PSE. Un rechazo libera las sillas.
-- Al cancelar antes de la salida se devuelve el 90 % si faltan más de 24 horas, el 50 % si faltan entre 2 y 24 horas inclusive y el 0 % si faltan menos de 2 horas.
-- El administrador programa un bus y un conductor por viaje. Ambos deben estar libres durante todo el recorrido.
+Aplicar migraciones:
 
-## Arquitectura y entregas
+```powershell
+python manage.py migrate
+```
+
+Iniciar Django:
+
+```powershell
+python manage.py runserver
+```
+
+Ejecutar las pruebas:
+
+```powershell
+python -m pytest -v
+```
+
+Esta modalidad requiere configurar PostgreSQL y, para utilizar
+la automatización, disponer de Redis, Celery Worker y Celery Beat.
+
+Docker Compose es la modalidad recomendada para la demostración
+y las pruebas de integración del equipo.
+
+## 13. Alcance y reglas del servicio
+
+- Consulta pública de viajes por origen, destino y fecha.
+- Solo el cliente autenticado puede comprar tiquetes.
+- Únicamente el titular puede cancelar sus tiquetes.
+- Cada compra reúne entre uno y cinco pasajeros del mismo viaje.
+- Se registra nombre, documento y silla de cada pasajero.
+- Una silla admite una sola ocupación vigente por viaje.
+- La reserva vence a los diez minutos.
+- Se emite un tiquete por pasajero tras confirmar un pago
+  con reserva vigente.
+- La pasarela de pago simulada admite tarjeta y PSE.
+- Un pago rechazado libera las sillas.
+- El administrador programa un bus y un conductor por viaje.
+- Los horarios de un mismo bus o conductor no pueden cruzarse.
+
+### Política de reembolsos
+
+| Anticipación de la cancelación | Reembolso |
+|---|---|
+| Más de 24 horas | 90 % |
+| Entre 2 y 24 horas inclusive | 50 % |
+| Menos de 2 horas, antes de la salida | 0 % |
+
+## 14. Arquitectura y entregas
 
 | Fase | Módulo o entrega | Resultado previsto |
 |---|---|---|
-| 1 | `config/` y `apps/core/` | Base Django y prueba de disponibilidad verificadas |
-| 2 | `accounts` | Registro, ingreso y recuperación de acceso |
-| 3 | `routes` | Despachos y consulta pública de horarios |
-| 4 | `bookings` | Pasajeros, mapa de sillas y reservas temporales |
-| 5 | `payments` | Pago simulado, emisión de tiquetes, cancelación y reembolso |
-| 6 | Celery y Redis | Liberación automática de reservas vencidas |
-| 7 | Plantillas Django y Bootstrap | Recorrido del cliente y panel del administrador |
-| 8 | Pruebas de integración | Verificar permisos, concurrencia y límites de tiempo |
-| 9 | Docker y documentación | Instalación reproducible y demostración académica |
+| 1 | config/ y apps/core/ | Base Django |
+| 2 | accounts | Registro y autenticación |
+| 3 | routes | Despachos y consulta de viajes |
+| 4 | bookings | Pasajeros y reservas temporales |
+| 5 | payments | Pagos, tiquetes y reembolsos |
+| 6 | Celery y Redis | Expiración automática |
+| 7 | Django y Bootstrap | Interfaz web |
+| 8 | Pruebas de integración | Validación del sistema |
+| 9 | Docker y documentación | Instalación reproducible |
 
-## Equipo y participación
+## 15. Organización del proyecto
 
-El equipo académico tiene cinco integrantes. Dos personas desarrollan la aplicación y se alternan en la revisión. Cada fase identifica a quien implementa, quien verifica y quien prepara la explicación. El registro distingue las tareas propuestas de los aportes realizados.
+```text
+apps/
+    accounts/
+    bookings/
+    core/
+    payments/
+    routes/
 
-[Guía de contribución](CONTRIBUTING.md) · [Registro de aportes](docs/contributions.md)
+config/
+    settings/
 
-## Organización
+docs/
 
-config/settings separa los ajustes comunes, desarrollo, producción y pruebas. apps/core contiene la base abstracta de auditoría y la paginación de la API. Cada dominio incorporará sus servicios de escritura y selectores de lectura al implementarse. Los permisos por rol y titularidad se incorporan junto con los modelos correspondientes.
+manage.py
+Dockerfile
+compose.yaml
+Makefile
+.env.example
+requirements.txt
+requirements-dev.txt
+pyproject.toml
+README.md
+```
 
-## Convenciones
+config/settings separa los ajustes comunes, de desarrollo,
+de producción y de pruebas.
 
-Los identificadores están en inglés. Los textos visibles y las docstrings están en español. En cada servicio se documentan las condiciones del negocio y, cuando corresponda, Args, Returns y Raises. Ruff revisa las docstrings, isort ordena importaciones y Black aplica el formato. Para usar los hooks activa el entorno y ejecuta pre-commit install dentro del repositorio Git.
+apps/core contiene los componentes compartidos.
 
-## Entornos
+Cada módulo organiza sus modelos, servicios, validaciones
+y pruebas según las necesidades del dominio.
 
-Desarrollo usa config.settings.dev, correo en consola y PostgreSQL. Las pruebas usan config.settings.test y SQLite en memoria por defecto. TEST_DATABASE_URL permite probar con PostgreSQL. La producción usa config.settings.prod y requiere SECRET_KEY, ALLOWED_HOSTS, DATABASE_URL y DEFAULT_FROM_EMAIL. RESERVATION_TTL_MINUTES define el plazo de reserva en minutos y toma 10 por defecto.
+## 16. Flujo de trabajo con Git
+
+El proyecto utiliza las siguientes ramas:
+
+- main: versión de entrega.
+- develop: integración del equipo.
+- feature/*: implementación de funcionalidades.
+
+Cada integrante trabaja en su propia rama y presenta sus
+cambios mediante un Pull Request hacia develop.
+
+Los cambios deben revisarse y probarse antes de integrarse.
+
+## 17. Convenciones de desarrollo
+
+- Identificadores de código en inglés.
+- Textos visibles y docstrings en español.
+- Documentación de las reglas de negocio.
+- Uso de Args, Returns y Raises cuando corresponda.
+- Ruff para análisis de código.
+- Black para formato.
+- isort para organización de importaciones.
+- Pytest para pruebas automatizadas.
+- Pre-commit para controles previos a los commits.
+
+Para instalar los hooks en el entorno local:
+
+```powershell
+pre-commit install
+```
+
+## 18. Entornos
+
+| Entorno | Configuración |
+|---|---|
+| Desarrollo | config.settings.dev |
+| Pruebas | config.settings.test |
+| Producción | config.settings.prod |
+
+El entorno de producción requiere configurar SECRET_KEY,
+ALLOWED_HOSTS, DATABASE_URL y DEFAULT_FROM_EMAIL.
+
+La configuración Docker incluida está orientada al desarrollo
+y a la demostración académica, no al despliegue en producción.
+
+## 19. Solución de problemas frecuentes
+
+### Docker no está disponible
+
+Comprobar que Docker Desktop esté iniciado.
+
+### No configuration file provided
+
+Verificar que la terminal esté ubicada en la carpeta
+que contiene compose.yaml.
+
+### Los cambios en Python no aparecen
+
+Reconstruir la imagen:
+
+```powershell
+docker compose up -d --build
+```
+
+### No se reconoce el comando make
+
+Instalar GNU Make o utilizar directamente Docker Compose.
+
+### No aparece el viaje de demostración
+
+Ejecutar nuevamente:
+
+```powershell
+make seed
+```
+
+Comprobar la fecha de salida indicada por el comando.
+
+### No existe un administrador de demostración
+
+Verificar que las variables DEMO_ADMIN_PASSWORD y
+DEMO_CLIENT_PASSWORD estén configuradas en .env.
+
+Recrear el servicio web:
+
+```powershell
+docker compose up -d web
+```
+
+Después ejecutar nuevamente seed_demo.
+
+## 20. Equipo y participación
+
+Proyecto académico desarrollado por cinco integrantes
+del programa de Ingeniería de Sistemas.
+
+Las responsabilidades incluyen desarrollo, integración,
+diseño web, automatización, pruebas y documentación.
+
+- [Guía de contribución](CONTRIBUTING.md)
+- [Registro de aportes](docs/contributions.md)
