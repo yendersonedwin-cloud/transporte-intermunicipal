@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: transport
+      POSTGRES_USER: transport
+      POSTGRES_PASSWORD: transport
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U transport -d transport"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  web:
+    build: .
+    image: via-andina:dev
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DATABASE_URL: postgresql://transport:transport@db:5432/transport
+      DEMO_ADMIN_PASSWORD: "${DEMO_ADMIN_PASSWORD:-}"
+      DEMO_CLIENT_PASSWORD: "${DEMO_CLIENT_PASSWORD:-}"
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  worker:
+    build: .
+    image: via-andina:dev
+    command: python -m celery -A config worker --loglevel=INFO --concurrency=2
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DATABASE_URL: postgresql://transport:transport@db:5432/transport
+      CELERY_BROKER_URL: redis://redis:6379/0
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  beat:
+    image: via-andina:dev
+    command: python -m celery -A config beat --loglevel=INFO
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.dev
+      DATABASE_URL: postgresql://transport:transport@db:5432/transport
+      CELERY_BROKER_URL: redis://redis:6379/0
+      RESERVATION_EXPIRATION_INTERVAL_SECONDS: "30"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
