@@ -19,7 +19,12 @@ def payment(request, pk):
     if not form.is_valid():
         return Response({"detail": form.errors}, status=400)
     try:
-        result = pay(request.user, pk, form.cleaned_data["method"])
+        result = pay(
+            request.user,
+            pk,
+            form.cleaned_data["method"],
+            attempt_id=form.cleaned_data["attempt_id"],
+        )
     except PaymentError as error:
         return Response({"detail": str(error)}, status=error.status)
     if not result.approved:

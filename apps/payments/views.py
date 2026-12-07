@@ -4,6 +4,7 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
+from uuid import uuid4
 
 from apps.bookings.selectors import own_purchase
 
@@ -17,21 +18,36 @@ from .services import PaymentError, cancel, pay, refund_quote
 def checkout(request, pk):
     """Permite al titular pagar o consultar el resultado del intento."""
     purchase = own_purchase(request.user, pk)
-    form = PayForm(request.POST if request.method == "POST" else None)
-    if form.is_valid():
-        try:
-            payment = pay(request.user, pk, form.cleaned_data["method"])
-        except PaymentError as error:
-            form.add_error(None, str(error))
-            purchase.refresh_from_db()
-        else:
-            return (
-                redirect("payment-tickets")
-                if payment.approved
-                else redirect("booking-detail", pk=pk)
-            )
-    return render(request, "payments/checkout.html", {"purchase": purchase, "form": form})
+    payment_rejected = False
 
+    if request.method == "POST":
+        form = PayForm(request.POST)
+        if form.is_valid():
+            try:
+                payment = pay(
+                    request.user,
+                    pk,
+                    form.cleaned_data["method"],
+                    attempt_id=form.cleaned_data["attempt_id"],
+                )
+            except PaymentError as error:
+                form.add_error(None, str(error))
+                purchase.refresh_from_db()
+            else:
+                if payment.approved:
+                    return redirect("payment-tickets")
+
+                payment_rejected = True
+                purchase.refresh_from_db()
+                form = PayForm(initial={"attempt_id": uuid4()})
+    else:
+        form = PayForm(initial={"attempt_id": uuid4()})
+
+    return render(
+        request,
+        "payments/checkout.html",
+        {"purchase": purchase, "form": form, "payment_rejected": payment_rejected},
+    )
 
 @login_required
 def tickets(request):

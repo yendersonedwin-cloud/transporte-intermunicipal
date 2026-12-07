@@ -10,6 +10,7 @@ class PayForm(forms.Form):
     """Acepta únicamente el medio de pago simulado."""
 
     method = forms.ChoiceField(label=_("Medio de pago"), choices=PaymentMethod.choices)
+    attempt_id = forms.UUIDField(required=False, widget=forms.HiddenInput)
 
 
 class CancelForm(forms.Form):

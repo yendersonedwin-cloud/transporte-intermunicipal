@@ -12,7 +12,7 @@ from django.utils.translation import gettext_lazy as _
 from apps.bookings.models import Purchase, PurchaseStatus, SeatStatus
 from apps.bookings.services import expire_locked
 from apps.routes.models import Trip
-
+from uuid import uuid4, UUID
 from .gateway import FakePaymentGateway, PaymentGateway
 from .models import Cancellation, Payment, PaymentMethod, Refund, Ticket
 from .selectors import own_tickets
@@ -32,7 +32,7 @@ class ReservationExpired(PaymentError):
     status = 410
 
 
-def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = None) -> Payment:
+def pay(owner,purchase_id: int, method: str, gateway: PaymentGateway | None = None, *, attempt_id: UUID | None = None,) -> Payment:
     """Procesa una sola vez el pago y emite un tiquete por silla vigente.
 
     Args:
@@ -40,7 +40,7 @@ def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = N
         purchase_id: Compra que contiene las sillas.
         method: Medio elegido.
         gateway: Proveedor de autorización, simulado por defecto.
-
+        attempt_id: Identificador que se reutiliza al reenviar el mismo intento.
     Returns:
         Pago persistido, aprobado o rechazado.
 
@@ -55,12 +55,12 @@ def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = N
         trip = Trip.objects.select_for_update().get(pk=original.trip_id)
         expire_locked(trip, timezone.now())
         purchase = Purchase.objects.select_for_update().get(pk=original.pk)
-        existing = Payment.objects.filter(purchase=purchase).first()
+        existing = Payment.objects.filter(purchase=purchase, approved=True).first()
         if existing:
             return existing
         if purchase.status != PurchaseStatus.EXPIRED:
             try:
-                return charge_locked(purchase, trip, method, gateway or FakePaymentGateway())
+                return charge_locked(purchase, trip, method, gateway or FakePaymentGateway(), attempt_id=attempt_id)
             except ReservationExpired:
                 purchase.seats.update(status=SeatStatus.RELEASED)
                 purchase.status = PurchaseStatus.EXPIRED
@@ -68,7 +68,7 @@ def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = N
     raise ReservationExpired(_("Tu reserva venció. Vuelve a elegir las sillas."))
 
 
-def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentGateway) -> Payment:
+def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentGateway,*, attempt_id: UUID | None = None) -> Payment:
     """Emite comprobantes y actualiza la ocupación dentro del bloqueo del viaje."""
     seats = list(purchase.seats.order_by("number"))
     if (
@@ -78,7 +78,10 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
         or any(seat.status != SeatStatus.HELD for seat in seats)
     ):
         raise PaymentError(_("No se puede pagar esta reserva."))
-    ref = f"purchase-{purchase.pk}"
+    ref = f"purchase-{purchase.pk}-{(attempt_id or uuid4()).hex}"
+    previous_attempt = Payment.objects.filter(purchase=purchase, reference=ref).first()
+    if previous_attempt is not None:
+        return previous_attempt
     approved = gateway.authorize(ref, purchase.total, method)
     if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
         if approved and not gateway.refund(f"timeout-{purchase.pk}", ref, purchase.total):
@@ -89,9 +92,9 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
     )
     if approved:
         Ticket.objects.bulk_create([Ticket(reservation=seat) for seat in seats])
-    purchase.seats.update(status=SeatStatus.SOLD if approved else SeatStatus.RELEASED)
-    purchase.status = PurchaseStatus.CONFIRMED if approved else PurchaseStatus.REJECTED
-    purchase.save(update_fields=["status"])
+        purchase.seats.update(status=SeatStatus.SOLD)
+        purchase.status = PurchaseStatus.CONFIRMED
+        purchase.save(update_fields=["status"])    
     logger.info(
         "payment.processed",
         extra={"event": "payment.processed", "reference": ref, "approved": approved},
