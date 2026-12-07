@@ -3,10 +3,27 @@
 from django import forms
 from django.contrib import admin
 
-from .models import Bus, Driver, Route, Trip
+from .forms import DriverForm, RouteForm
+from .models import Bus, Driver, Route, Trip, TripSchedule
 from .services import lock_resources, save_trip
 
-admin.site.register([Route, Bus, Driver])
+admin.site.register([Bus, TripSchedule])
+
+
+@admin.register(Route)
+class RouteAdmin(admin.ModelAdmin):
+    """Usa duración estimada en horas en el panel administrativo."""
+
+    form = RouteForm
+    list_display = ("origin", "destination", "duration_display", "active")
+
+
+@admin.register(Driver)
+class DriverAdmin(admin.ModelAdmin):
+    """Aplica documento numérico y aclaración de licencia en el admin."""
+
+    form = DriverForm
+    list_display = ("name", "document", "license_number", "phone", "active")
 
 
 class DispatchForm(forms.ModelForm):

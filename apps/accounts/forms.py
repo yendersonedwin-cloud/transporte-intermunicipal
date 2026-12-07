@@ -26,10 +26,19 @@ class RegistrationForm(forms.ModelForm):
     )
 
     class Meta:
-        """Expone únicamente los datos editables por el c   liente."""
+        """Expone únicamente los datos editables por el cliente."""
 
         model = User
         fields = ["name", "email", "document_type", "document", "phone"]
+        widgets = {
+            "document": forms.TextInput(
+                attrs={
+                    "inputmode": "numeric",
+                    "pattern": "[0-9]+",
+                    "title": _("Ingresa únicamente caracteres numéricos."),
+                }
+            )
+        }
 
     def clean_confirmation(self) -> str:
         """Evita crear una cuenta con una contraseña escrita por error."""

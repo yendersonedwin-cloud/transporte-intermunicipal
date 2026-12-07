@@ -84,8 +84,8 @@ def build_r1_catalog():
     )
     driver = Driver.objects.create(
         name="Conductor R1",
-        document="R1-DRV-001",
-        license_number="LIC-R1-001",
+        document="900000101",
+        license_number="C2-00000101",
         phone="3200000001",
     )
     start = timezone.now() + timedelta(days=2)

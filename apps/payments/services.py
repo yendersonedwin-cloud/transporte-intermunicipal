@@ -55,9 +55,11 @@ def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = N
         trip = Trip.objects.select_for_update().get(pk=original.trip_id)
         expire_locked(trip, timezone.now())
         purchase = Purchase.objects.select_for_update().get(pk=original.pk)
-        existing = Payment.objects.filter(purchase=purchase).first()
+        existing = Payment.objects.filter(purchase=purchase, approved=True).first()
         if existing:
             return existing
+        if purchase.status == PurchaseStatus.CANCELLED:
+            raise PaymentError(_("Esta reserva fue cancelada y ya no se puede pagar."))
         if purchase.status != PurchaseStatus.EXPIRED:
             try:
                 return charge_locked(purchase, trip, method, gateway or FakePaymentGateway())
@@ -78,10 +80,13 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
         or any(seat.status != SeatStatus.HELD for seat in seats)
     ):
         raise PaymentError(_("No se puede pagar esta reserva."))
-    ref = f"purchase-{purchase.pk}"
+    if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
+        raise ReservationExpired(_("El plazo terminó antes de confirmar el pago."))
+    attempt = Payment.objects.filter(purchase=purchase).count() + 1
+    ref = f"purchase-{purchase.pk}" if attempt == 1 else f"purchase-{purchase.pk}-{attempt}"
     approved = gateway.authorize(ref, purchase.total, method)
     if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
-        if approved and not gateway.refund(f"timeout-{purchase.pk}", ref, purchase.total):
+        if approved and not gateway.refund(f"timeout-{ref}", ref, purchase.total):
             raise PaymentError(_("La reversión del pago está pendiente de revisión."))
         raise ReservationExpired(_("El plazo terminó antes de confirmar el pago."))
     payment = Payment.objects.create(
@@ -89,9 +94,9 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
     )
     if approved:
         Ticket.objects.bulk_create([Ticket(reservation=seat) for seat in seats])
-    purchase.seats.update(status=SeatStatus.SOLD if approved else SeatStatus.RELEASED)
-    purchase.status = PurchaseStatus.CONFIRMED if approved else PurchaseStatus.REJECTED
-    purchase.save(update_fields=["status"])
+        purchase.seats.update(status=SeatStatus.SOLD)
+        purchase.status = PurchaseStatus.CONFIRMED
+        purchase.save(update_fields=["status"])
     logger.info(
         "payment.processed",
         extra={"event": "payment.processed", "reference": ref, "approved": approved},

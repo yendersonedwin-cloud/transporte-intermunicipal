@@ -52,3 +52,16 @@
 - **`apps/routes/tests/test_dispatch.py`**: Pruebas de despacho, programación de rutas y validación de solapamientos.
 - **`apps/routes/tests/test_search_home.py`**: Pruebas de búsqueda de rutas en la vista principal.
 - **`apps/core/test_health.py`**: Verificación de estado (*healthcheck*) de la aplicación.
+---
+
+## 7. Estado de implementación (Rol R)
+
+| # | Propuesta | Estado | Dónde |
+| --- | --- | --- | --- |
+| 1 | Duración de ruta en horas | Implementado. Se captura en horas (`2` o `2.5`) y se guarda en minutos internos; se muestra como `2 h 30 min` en catálogo, portada y tiquetes. | `routes/forms.py` (`RouteForm`), `routes/models.py` (`format_duration`), `routes/views.py`, `search.html`, `board.html` |
+| 2 | `Documento` solo numérico | Implementado en frontend (`inputmode`, `pattern`, JS) y backend (`\A[0-9]+\Z`, sin dígitos Unicode ni salto de línea final) para usuario, pasajero (web y API) y conductor. | `core/validators.py` y migraciones `accounts/0002`, `bookings/0003`, `routes/0002` |
+| 3 | Aclarar `Licencia` | Implementado: etiqueta «Número de licencia de conducción» con ayuda y ejemplo (`C2-12345678`). | `routes/forms.py` (`DriverForm`), `routes/models.py` |
+| 4 | Hora en 24 h (`HH:MM`) | Implementado con selector `type="time"` y formatos `HH:MM`. | `routes/forms.py` |
+| 5 | Sin fechas redundantes | Implementado: `TripSchedule` (horario base diario) + «Programar días» sobre un rango; la fecha se muestra una sola vez y la de llegada solo si cambia de día. | `routes/models.py`, `routes/services.py`, `schedule_assign.html` |
+
+Pruebas añadidas en esta rama: `apps/bookings/tests/test_pending_reservations.py`, `apps/core/test_validators.py` y casos en `apps/routes/tests/` y `apps/accounts/tests/`.

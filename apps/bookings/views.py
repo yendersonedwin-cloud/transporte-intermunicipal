@@ -1,17 +1,19 @@
 """Pantallas para seleccionar sillas, identificar pasajeros y ver la reserva."""
 
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext_lazy as _
-from django.views.decorators.http import require_http_methods
+from django.views.decorators.http import require_http_methods, require_POST
 
 from apps.routes.selectors import upcoming_trips
 
 from .forms import PassengerForm
-from .selectors import own_purchase, seat_map
-from .services import SeatConflict, refresh_trip, reserve
+from .selectors import own_purchase, pending_purchases, seat_map
+from .services import SeatConflict, cancel_reservation, refresh_trip, reserve
 
 
 @login_required
@@ -70,3 +72,35 @@ def detail(request, pk):
     purchase = own_purchase(request.user, pk)
     seconds = max(0, int((purchase.expires_at - timezone.now()).total_seconds()))
     return render(request, "bookings/detail.html", {"purchase": purchase, "seconds": seconds})
+
+
+@login_required
+def pending_list(request):
+    """Muestra al titular todas sus reservas pendientes vigentes con tiempo restante."""
+    now = timezone.now()
+    items = []
+    for purchase in pending_purchases(request.user):
+        seconds = max(0, int((purchase.expires_at - now).total_seconds()))
+        items.append({"purchase": purchase, "seconds": seconds})
+    return render(request, "bookings/pending.html", {"items": items})
+
+
+@login_required
+@require_POST
+def cancel_view(request, pk):
+    """Permite al titular cancelar una reserva pendiente y liberar las sillas."""
+    try:
+        cancel_reservation(request.user, pk)
+    except ValidationError as error:
+        messages.error(request, " ".join(error.messages))
+    else:
+        messages.success(
+            request,
+            _("Reserva #%(pk)s cancelada. Las sillas quedaron disponibles nuevamente.") % {"pk": pk},
+        )
+    next_url = request.POST.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        return redirect(next_url)
+    return redirect("booking-pending-list")

@@ -25,3 +25,10 @@ def test_home_empty_state(client):
     response = client.get("/")
     assert response.status_code == 200
     assert "Buscar otros viajes" in response.content.decode()
+
+
+def test_home_shows_route_duration_in_hours(client, setup_trip):  # noqa: F811
+    """La tarjeta de destinos expresa la duración en horas desde el servidor."""
+    html = client.get("/").content.decode()
+    assert 'data-minutes="120">2 h</span>' in html
+    assert "120 min" not in html

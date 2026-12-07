@@ -16,3 +16,16 @@ document.querySelectorAll('.auth-input input[type="password"]').forEach((input) 
     });
     wrapper.append(button);
 });
+
+document.querySelectorAll('input[name="document"][pattern="[0-9]+"]').forEach((input) => {
+    const checkDigits = () => {
+        const value = input.value;
+        input.setCustomValidity(
+            value && !/^\d+$/.test(value)
+                ? 'El número de documento debe contener únicamente caracteres numéricos.'
+                : ''
+        );
+    };
+    input.addEventListener('input', checkDigits);
+    checkDigits();
+});

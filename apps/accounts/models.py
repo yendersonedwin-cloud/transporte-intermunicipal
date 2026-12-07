@@ -5,6 +5,8 @@ from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.validators import numeric_document_validator
+
 
 class DocumentType(models.TextChoices):
     """Documentos admitidos para identificar al titular."""
@@ -48,7 +50,9 @@ class User(AbstractUser):
     email = models.EmailField(_("correo"), unique=True)
     name = models.CharField(_("nombre completo"), max_length=150)
     document_type = models.CharField(_("tipo de documento"), max_length=16, choices=DocumentType)
-    document = models.CharField(_("número de documento"), max_length=32)
+    document = models.CharField(
+        _("número de documento"), max_length=32, validators=[numeric_document_validator]
+    )
     phone = models.CharField(_("teléfono"), max_length=32)
     USERNAME_FIELD = "email"
     REQUIRED_FIELDS = ["name", "document_type", "document", "phone"]

@@ -120,3 +120,14 @@ def test_admin_pages(client):
     client.force_login(admin)
     assert client.get(reverse("admin:accounts_user_add")).status_code == 200
     assert client.get(reverse("admin:accounts_user_change", args=[admin.pk])).status_code == 200
+
+
+def test_signup_document_requires_digits(client):
+    """El registro rechaza texto en documento y expone validación numérica en HTML."""
+    signup_html = client.get(reverse("accounts:signup")).content.decode()
+    assert 'pattern="[0-9]+"' in signup_html
+    assert 'inputmode="numeric"' in signup_html
+    bad = {**PROFILE, "document": "No tiene", "password": PASSWORD, "confirmation": PASSWORD}
+    response = client.post(reverse("accounts:signup"), bad)
+    assert response.status_code == 200
+    assert not User.objects.exists()

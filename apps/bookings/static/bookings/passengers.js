@@ -71,7 +71,17 @@
         const card = event.target.closest("[data-passenger]");
         if (card) card.open = true;
     }, true);
-    form.addEventListener("input", updateProgress);
+    form.addEventListener("input", (event) => {
+        if (event.target.matches('[name$="-document"]')) {
+            const value = event.target.value;
+            event.target.setCustomValidity(
+                value && !/^\d+$/.test(value)
+                    ? "El número de documento debe contener únicamente caracteres numéricos."
+                    : ""
+            );
+        }
+        updateProgress();
+    });
     form.addEventListener("change", updateProgress);
     form.addEventListener("submit", (event) => {
         const invalid = cards.find((card) => !complete(card));

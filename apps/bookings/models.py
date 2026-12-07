@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import DocumentType
+from apps.core.validators import numeric_document_validator
 from apps.routes.models import Trip
 
 
@@ -14,6 +15,7 @@ class PurchaseStatus(models.TextChoices):
 
     PENDING = "PENDING", _("Pendiente de pago")
     EXPIRED = "EXPIRED", _("Vencida")
+    CANCELLED = "CANCELLED", _("Cancelada")
     REJECTED = "REJECTED", _("Pago rechazado")
     CONFIRMED = "CONFIRMED", _("Confirmada")
 
@@ -46,7 +48,9 @@ class Passenger(models.Model):
 
     name = models.CharField(_("nombre completo"), max_length=150)
     document_type = models.CharField(_("tipo de documento"), max_length=16, choices=DocumentType)
-    document = models.CharField(_("número de documento"), max_length=32)
+    document = models.CharField(
+        _("número de documento"), max_length=32, validators=[numeric_document_validator]
+    )
 
 
 class SeatReservation(models.Model):

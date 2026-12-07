@@ -1,0 +1,28 @@
+{% extends 'routes/dispatch_base.html' %}
+{% block dispatch_content %}
+<a class="dispatch-return" href="{% url 'dispatch-board' %}#schedules">← Volver a horarios base</a>
+<header class="dispatch-heading">
+  <span class="dispatch-eyebrow">PROGRAMACIÓN DE DÍAS</span>
+  <h1>Programar días desde horario base</h1>
+  <p>{{ schedule.route }} · {{ schedule.departure_time|time:'H:i' }} → {{ schedule.arrival_time|time:'H:i' }} · Bus {{ schedule.bus }} · Conductor {{ schedule.driver }}</p>
+</header>
+<section class="dispatch-panel dispatch-editor">
+  <form method="post">
+    {% csrf_token %}
+    {% if form.non_field_errors %}<div class="dispatch-message" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="dispatch-fields">
+      {% for field in form.visible_fields %}
+        <div class="dispatch-field {% if field.errors %}has-error{% endif %}">
+          {{ field.label_tag }}{{ field }}
+          {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+          {{ field.errors }}
+        </div>
+      {% endfor %}
+    </div>
+    <div class="dispatch-actions">
+      <button type="submit" class="dispatch-button primary">Programar viajes</button>
+      <a class="dispatch-button secondary" href="{% url 'dispatch-board' %}#schedules">Volver sin guardar</a>
+    </div>
+  </form>
+</section>
+{% endblock %}

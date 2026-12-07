@@ -45,8 +45,8 @@ def test_r1_overlap_rejected(r1, resource):
     if resource == "bus":
         data["driver"] = Driver.objects.create(
             name="Conductor suplente",
-            document="R1-DRV-002",
-            license_number="LIC-R1-002",
+            document="900000102",
+            license_number="C2-00000102",
             phone="3200000002",
         )
     else:

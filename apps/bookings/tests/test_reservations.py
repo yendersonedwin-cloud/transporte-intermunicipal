@@ -135,3 +135,77 @@ def test_concurrent_buyers(trip, owner):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(attempt, [owner, other])) == ["conflict", "ok"]
     assert Purchase.objects.count() == 1
+
+
+def test_pending_list_and_cancel_web_and_api(client, owner, trip):
+    """Lista reservas pendientes vigentes con tiempo restante y permite cancelar."""
+    purchase = reserve(owner, trip.pk, [passenger(5)])
+    other = User.objects.create_user("otro2@example.com")
+    client.force_login(owner)
+
+    page = client.get("/bookings/pending/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert f"RESERVA #{purchase.pk}" in html
+    assert "Continuar al pago" in html
+    assert "Cancelar reserva" in html
+
+    api_list = client.get("/api/v1/purchases/pending/")
+    assert api_list.status_code == 200
+    assert len(api_list.json()) == 1
+    assert api_list.json()[0]["id"] == purchase.pk
+
+    # Otro cliente no puede cancelar ni consultar la reserva ajena.
+    client.force_login(other)
+    assert client.post(f"/bookings/purchases/{purchase.pk}/cancel/").status_code == 404
+    assert client.post(f"/api/v1/purchases/{purchase.pk}/cancel/").status_code == 404
+
+    client.force_login(owner)
+    cancelled = client.post(f"/bookings/purchases/{purchase.pk}/cancel/", follow=True)
+    assert cancelled.status_code == 200
+    purchase.refresh_from_db()
+    assert purchase.status == "CANCELLED"
+    assert client.get("/api/v1/purchases/pending/").json() == []
+
+    # Una vez cancelada, otro cliente puede tomar la misma silla.
+    new_purchase = reserve(other, trip.pk, [passenger(5)])
+    assert new_purchase.seats.get().number == 5
+
+
+def test_passenger_document_requires_digits(client, owner, trip):
+    """Rechaza documentos no numéricos tanto en el formulario web como en la API."""
+    client.force_login(owner)
+    form_page = client.post(f"/bookings/trips/{trip.pk}/seats/", {"seat": ["5"]}).content.decode()
+    assert 'pattern="[0-9]+"' in form_page
+    assert 'inputmode="numeric"' in form_page
+
+    invalid_web = client.post(
+        f"/bookings/trips/{trip.pk}/seats/",
+        {
+            "step": "reserve",
+            "seat": ["5"],
+            "seat-5-name": "Ana",
+            "seat-5-document_type": "CITIZEN_ID",
+            "seat-5-document": "No tiene",
+        },
+    )
+    assert invalid_web.status_code == 200
+    assert not Purchase.objects.exists()
+
+    invalid_api = client.post(
+        "/api/v1/purchases/",
+        {
+            "trip": trip.pk,
+            "passengers": [
+                {
+                    "number": 5,
+                    "name": "Ana",
+                    "document_type": "CITIZEN_ID",
+                    "document": "No tiene",
+                }
+            ],
+        },
+        content_type="application/json",
+    )
+    assert invalid_api.status_code == 400
+    assert not Purchase.objects.exists()

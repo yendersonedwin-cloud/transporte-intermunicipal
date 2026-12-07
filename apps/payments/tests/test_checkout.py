@@ -11,8 +11,8 @@ from django.db import close_old_connections, connection, connections
 from django.utils import timezone
 
 from apps.accounts.models import User
-from apps.bookings.models import SeatStatus
-from apps.bookings.services import reserve
+from apps.bookings.models import PurchaseStatus, SeatStatus
+from apps.bookings.services import SeatConflict, cancel_reservation, reserve
 from apps.payments.models import Payment, Refund, Ticket
 from apps.payments.services import PaymentError, cancel, pay, refund_quote
 from apps.routes.models import Bus, Driver, Route, Trip
@@ -67,17 +67,130 @@ def test_web_flow(client, purchase):
 
 
 def test_rejection(client, purchase, settings):
-    """El rechazo libera el grupo completo y conserva un único intento."""
+    """El rechazo mantiene pendiente la reserva para reintentar antes de vencer."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
+    original_expiry = purchase.expires_at
     client.force_login(purchase.owner)
-    for _ in range(2):
-        assert (
-            client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "CARD"}).status_code
-            == 402
-        )
+    assert (
+        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "CARD"}).status_code
+        == 402
+    )
+    purchase.refresh_from_db()
+    assert purchase.status == PurchaseStatus.PENDING
+    assert purchase.expires_at == original_expiry
+    assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
     assert not Ticket.objects.exists()
-    assert Payment.objects.count() == 1
-    assert purchase.seats.filter(status="RELEASED").count() == 2
+
+    other = User.objects.create_user("otra_compradora@example.com")
+    with pytest.raises(SeatConflict):
+        reserve(
+            other,
+            purchase.trip_id,
+            [{"number": 5, "name": "Otra", "document_type": "CITIZEN_ID", "document": "999"}],
+        )
+
+    assert (
+        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+        == 200
+    )
+    purchase.refresh_from_db()
+    assert purchase.status == PurchaseStatus.CONFIRMED
+    assert purchase.seats.filter(status=SeatStatus.SOLD).count() == 2
+    assert Ticket.objects.count() == 2
+    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+    # Un segundo intento tras confirmar devuelve el mismo pago sin duplicar tiquetes.
+    assert (
+        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+        == 200
+    )
+    assert Ticket.objects.count() == 2
+    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+
+
+def test_cancelled_and_expired_block_payment(client, purchase):
+    """Una reserva cancelada o vencida impide pagar y libera las sillas para otro cliente."""
+    other = User.objects.create_user("nuevo@example.com")
+    client.force_login(purchase.owner)
+    cancel_reservation(purchase.owner, purchase.pk)
+    purchase.refresh_from_db()
+    assert purchase.status == PurchaseStatus.CANCELLED
+    assert purchase.seats.filter(status=SeatStatus.RELEASED).count() == 2
+    assert (
+        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+        == 409
+    )
+    checkout_page = client.get(f"/payments/purchases/{purchase.pk}/").content.decode()
+    assert 'id="checkout-submit"' not in checkout_page
+    new_purchase = reserve(
+        other,
+        purchase.trip_id,
+        [{"number": 5, "name": "Nuevo", "document_type": "CITIZEN_ID", "document": "555"}],
+    )
+    assert new_purchase.status == PurchaseStatus.PENDING
+
+
+def test_joint_pending_retry_and_cancel_flow(client, purchase, settings):
+    """Recorre el flujo completo de rechazo, recuperación en menú, reintento y cancelación."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    other = User.objects.create_user("tercero@example.com")
+    client.force_login(purchase.owner)
+    original_expiry = purchase.expires_at
+
+    # 1-2. Simular rechazo en web: sigue pendiente y las sillas siguen apartadas.
+    rejected_resp = client.post(f"/payments/purchases/{purchase.pk}/", {"method": "CARD"})
+    assert rejected_resp.status_code == 200
+    assert "rechazado" in rejected_resp.content.decode().lower()
+    purchase.refresh_from_db()
+    assert purchase.status == PurchaseStatus.PENDING
+    assert purchase.expires_at == original_expiry
+
+    # 3. Salir a Buscar viajes y recuperar desde Mis reservas pendientes en el menú.
+    home = client.get("/")
+    assert "/bookings/pending/" in home.content.decode()
+    pending = client.get("/bookings/pending/")
+    pending_html = pending.content.decode()
+    assert f"/payments/purchases/{purchase.pk}/" in pending_html
+    assert f"/bookings/purchases/{purchase.pk}/cancel/" in pending_html
+    assert "Continuar al pago" in pending_html
+    assert "Cancelar reserva" in pending_html
+
+    # 4. Completar pago antes del vencimiento: un solo pago aprobado y tiquetes emitidos.
+    ok_resp = client.post(f"/payments/purchases/{purchase.pk}/", {"method": "PSE"}, follow=True)
+    assert "Mis tiquetes" in ok_resp.content.decode()
+    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+    assert Ticket.objects.count() == 2
+
+    # 5. Repetir con dos reservas nuevas: cancelar una y dejar vencer la otra.
+    p_cancel = reserve(
+        purchase.owner,
+        purchase.trip_id,
+        [{"number": 7, "name": "P7", "document_type": "CITIZEN_ID", "document": "707"}],
+    )
+    p_expire = reserve(
+        purchase.owner,
+        purchase.trip_id,
+        [{"number": 8, "name": "P8", "document_type": "CITIZEN_ID", "document": "808"}],
+    )
+    client.post(f"/bookings/purchases/{p_cancel.pk}/cancel/")
+    assert (
+        client.post(f"/api/v1/purchases/{p_cancel.pk}/payment/", {"method": "PSE"}).status_code
+        == 409
+    )
+    with patch("apps.payments.services.timezone.now", return_value=p_expire.expires_at):
+        assert (
+            client.post(f"/api/v1/purchases/{p_expire.pk}/payment/", {"method": "PSE"}).status_code
+            == 410
+        )
+    # Ambas sillas quedan disponibles para otro cliente.
+    taken = reserve(
+        other,
+        purchase.trip_id,
+        [
+            {"number": 7, "name": "O7", "document_type": "CITIZEN_ID", "document": "777"},
+            {"number": 8, "name": "O8", "document_type": "CITIZEN_ID", "document": "888"},
+        ],
+    )
+    assert taken.seats.count() == 2
 
 
 def test_expired(client, purchase):
