@@ -3,6 +3,7 @@
 import logging
 from datetime import timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from uuid import UUID, uuid4
 
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -12,7 +13,7 @@ from django.utils.translation import gettext_lazy as _
 from apps.bookings.models import Purchase, PurchaseStatus, SeatStatus
 from apps.bookings.services import expire_locked
 from apps.routes.models import Trip
-from uuid import uuid4, UUID
+
 from .gateway import FakePaymentGateway, PaymentGateway
 from .models import Cancellation, Payment, PaymentMethod, Refund, Ticket
 from .selectors import own_tickets
@@ -32,7 +33,14 @@ class ReservationExpired(PaymentError):
     status = 410
 
 
-def pay(owner,purchase_id: int, method: str, gateway: PaymentGateway | None = None, *, attempt_id: UUID | None = None,) -> Payment:
+def pay(
+    owner,
+    purchase_id: int,
+    method: str,
+    gateway: PaymentGateway | None = None,
+    *,
+    attempt_id: UUID | None = None,
+) -> Payment:
     """Procesa una sola vez el pago y emite un tiquete por silla vigente.
 
     Args:
@@ -41,6 +49,7 @@ def pay(owner,purchase_id: int, method: str, gateway: PaymentGateway | None = No
         method: Medio elegido.
         gateway: Proveedor de autorización, simulado por defecto.
         attempt_id: Identificador que se reutiliza al reenviar el mismo intento.
+
     Returns:
         Pago persistido, aprobado o rechazado.
 
@@ -60,7 +69,9 @@ def pay(owner,purchase_id: int, method: str, gateway: PaymentGateway | None = No
             return existing
         if purchase.status != PurchaseStatus.EXPIRED:
             try:
-                return charge_locked(purchase, trip, method, gateway or FakePaymentGateway(), attempt_id=attempt_id)
+                return charge_locked(
+                    purchase, trip, method, gateway or FakePaymentGateway(), attempt_id=attempt_id
+                )
             except ReservationExpired:
                 purchase.seats.update(status=SeatStatus.RELEASED)
                 purchase.status = PurchaseStatus.EXPIRED
@@ -68,7 +79,14 @@ def pay(owner,purchase_id: int, method: str, gateway: PaymentGateway | None = No
     raise ReservationExpired(_("Tu reserva venció. Vuelve a elegir las sillas."))
 
 
-def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentGateway,*, attempt_id: UUID | None = None) -> Payment:
+def charge_locked(
+    purchase: Purchase,
+    trip: Trip,
+    method: str,
+    gateway: PaymentGateway,
+    *,
+    attempt_id: UUID | None = None,
+) -> Payment:
     """Emite comprobantes y actualiza la ocupación dentro del bloqueo del viaje."""
     seats = list(purchase.seats.order_by("number"))
     if (
@@ -94,7 +112,7 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
         Ticket.objects.bulk_create([Ticket(reservation=seat) for seat in seats])
         purchase.seats.update(status=SeatStatus.SOLD)
         purchase.status = PurchaseStatus.CONFIRMED
-        purchase.save(update_fields=["status"])    
+        purchase.save(update_fields=["status"])
     logger.info(
         "payment.processed",
         extra={"event": "payment.processed", "reference": ref, "approved": approved},

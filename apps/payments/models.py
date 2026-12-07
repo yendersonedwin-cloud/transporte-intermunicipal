@@ -22,6 +22,7 @@ class Payment(models.Model):
     reference = models.CharField(_("referencia"), max_length=80, unique=True)
     approved = models.BooleanField(_("aprobado"))
     created_at = models.DateTimeField(_("fecha de pago"), auto_now_add=True)
+
     class Meta:
         """Permite varios intentos y un solo pago aprobado por compra."""
 
@@ -32,6 +33,7 @@ class Payment(models.Model):
                 name="payments_one_approved_per_purchase",
             ),
         ]
+
 
 class Ticket(models.Model):
     """Tiquete individual emitido contra una reserva pagada."""

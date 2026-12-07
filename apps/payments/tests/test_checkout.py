@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from django.db import close_old_connections, connection, connections
@@ -16,7 +17,7 @@ from apps.bookings.services import reserve
 from apps.payments.models import Payment, Refund, Ticket
 from apps.payments.services import PaymentError, cancel, pay, refund_quote
 from apps.routes.models import Bus, Driver, Route, Trip
-from uuid import uuid4
+
 pytestmark = pytest.mark.django_db
 
 
@@ -85,6 +86,7 @@ def test_rejection(client, purchase, settings):
     assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
     assert not Ticket.objects.exists()
 
+
 def test_retry_after_rejection(purchase, settings):
     """Permite reintentar el pago dentro del plazo original de la reserva."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
@@ -113,6 +115,7 @@ def test_retry_after_rejection(purchase, settings):
     assert purchase.seats.filter(status=SeatStatus.SOLD).count() == 2
     assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
     assert Ticket.objects.filter(reservation__purchase=purchase).count() == 2
+
 
 def test_expired(client, purchase):
     """Una reserva vencida no puede generar un tiquete."""
@@ -200,6 +203,8 @@ def test_double_payment(purchase):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert len(set(pool.map(attempt, range(2)))) == 1
     assert Ticket.objects.count() == 2 and Payment.objects.count() == 1
+
+
 def test_duplicate_rejected_attempt(purchase, settings):
     """Reutiliza el resultado cuando se vuelve a enviar el mismo intento."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
@@ -211,6 +216,8 @@ def test_duplicate_rejected_attempt(purchase, settings):
     assert first.approved is False
     assert repeated.pk == first.pk
     assert Payment.objects.filter(purchase=purchase).count() == 1
+
+
 def test_web_retry_after_rejection(client, purchase, settings):
     """Muestra el rechazo y permite reintentar desde el formulario web."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
@@ -245,6 +252,8 @@ def test_web_retry_after_rejection(client, purchase, settings):
     assert "Mis tiquetes" in approved.content.decode()
     assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
     assert Ticket.objects.filter(reservation__purchase=purchase).count() == 2
+
+
 def test_web_retry_at_expiration(client, purchase, settings):
     """Impide pagar desde un formulario abierto cuando termina el plazo."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
@@ -273,6 +282,8 @@ def test_web_retry_at_expiration(client, purchase, settings):
     assert Payment.objects.filter(purchase=purchase, approved=False).count() == 1
     assert not Payment.objects.filter(purchase=purchase, approved=True).exists()
     assert not Ticket.objects.filter(reservation__purchase=purchase).exists()
+
+
 def test_api_reuses_rejected_attempt(client, purchase, settings):
     """Devuelve la misma referencia si la solicitud se envía dos veces."""
     settings.FAKE_REJECT_METHODS = ["CARD"]

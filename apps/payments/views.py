@@ -1,10 +1,11 @@
 """Pantallas de pago simulado, tiquetes personales y cancelación."""
 
+from uuid import uuid4
+
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
-from uuid import uuid4
 
 from apps.bookings.selectors import own_purchase
 
@@ -48,6 +49,7 @@ def checkout(request, pk):
         "payments/checkout.html",
         {"purchase": purchase, "form": form, "payment_rejected": payment_rejected},
     )
+
 
 @login_required
 def tickets(request):
