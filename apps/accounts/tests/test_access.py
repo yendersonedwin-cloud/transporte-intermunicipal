@@ -6,8 +6,10 @@ import pytest
 from django.contrib.auth.tokens import default_token_generator
 from django.core import mail
 from django.core.cache import cache
+from django.core.exceptions import ValidationError
 from django.urls import reverse
 
+from apps.accounts.forms import RegistrationForm
 from apps.accounts.models import User
 from apps.accounts.services import register_customer
 
@@ -131,3 +133,44 @@ def test_signup_document_requires_digits(client):
     response = client.post(reverse("accounts:signup"), bad)
     assert response.status_code == 200
     assert not User.objects.exists()
+
+
+def test_signup_passport_accepts_alphanumeric_and_keeps_document_as_text(client):
+    """Registra pasaportes alfanuméricos y conserva los ceros de documentos numéricos."""
+    passport = {
+        **PROFILE,
+        "email": "pasaporte@example.com",
+        "document_type": "PASSPORT",
+        "document": "AB123456",
+        "password": PASSWORD,
+        "confirmation": PASSWORD,
+    }
+    bound_form = RegistrationForm(data={**passport, "confirmation": "no-coincide"})
+    assert "pattern" not in bound_form.fields["document"].widget.attrs
+    assert "inputmode" not in bound_form.fields["document"].widget.attrs
+    response = client.post(reverse("accounts:signup"), passport)
+    assert response.status_code == 302
+    account = User.objects.get(email=passport["email"])
+    assert account.document_type == "PASSPORT"
+    assert account.document == "AB123456"
+
+    zero_padded = register_customer(
+        email="ceros@example.com",
+        password=PASSWORD,
+        name="Cliente Ceros",
+        document_type="CITIZEN_ID",
+        document="00123456",
+        phone="3000000000",
+    )
+    zero_padded.refresh_from_db()
+    assert zero_padded.document == "00123456"
+
+    with pytest.raises(ValidationError):
+        register_customer(
+            email="letras@example.com",
+            password=PASSWORD,
+            name="Cliente Inválido",
+            document_type="CITIZEN_ID",
+            document="AB123456",
+            phone="3000000000",
+        )

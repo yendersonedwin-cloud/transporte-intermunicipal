@@ -6,10 +6,7 @@
 <link rel="stylesheet" href="{% static 'bookings/checkout.css' %}?v=3">
 {% endblock %}
 {% block booking_content %}
-<div class="booking-nav-links" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
-    <a class="booking-back" style="margin-bottom:0;" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
-    <a class="booking-back" style="margin-bottom:0;" href="{% url 'booking-pending-list' %}">Mis reservas pendientes</a>
-</div>
+<a class="booking-back" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
 <nav class="booking-progress" aria-label="Progreso de compra"><span class="done">1. Viaje</span><span class="done">2. Sillas</span><span class="done">3. Pasajeros</span><span aria-current="step">4. Pago</span></nav>
 <div class="booking-heading"><span class="eyebrow green">UN ÚLTIMO PASO PARA TU AVENTURA</span><h1>Completa tu compra</h1><p class="muted">Selecciona tu medio de pago y confirma tu viaje.</p></div>
 {% if form.non_field_errors %}<div class="booking-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -41,8 +38,7 @@
 {% endif %}
 </section>
 <aside class="booking-panel booking-summary checkout-summary"><span class="eyebrow green">RESUMEN DE COMPRA</span><h2>Tu próximo viaje</h2><p class="summary-route">{{ purchase.trip.route }}</p>
-<p class="muted" style="margin:6px 0 0;font-size:.86rem;">Fecha: <strong>{{ purchase.trip.departure|date:'d/m/Y' }}</strong></p>
-<div class="booking-times checkout-times"><div><small>Salida</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div><span aria-hidden="true">→</span><div><small>Llegada{% if purchase.trip.arrival|date:'d/m/Y' != purchase.trip.departure|date:'d/m/Y' %} · {{ purchase.trip.arrival|date:'d/m/Y' }}{% endif %}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div></div>
+<div class="booking-times checkout-times"><div><small>Salida · {{ purchase.trip.departure|date:'d/m/Y' }}</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div><span aria-hidden="true">→</span><div><small>Llegada · {{ purchase.trip.arrival|date:'d/m/Y' }}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div></div>
 <div class="summary-line"><span>Reserva</span><strong>#{{ purchase.pk }}</strong></div><div class="summary-line"><span>Pasajeros</span><strong>{{ purchase.seats.count }}</strong></div>
 <ul class="checkout-passengers">{% for seat in purchase.seats.all %}<li><span>{{ seat.passenger.name }}</span><span class="chosen-chip">Silla {{ seat.number }}</span></li>{% endfor %}</ul>
 <div class="booking-total"><span>{% if purchase.status == 'PENDING' %}Total a pagar{% else %}Total de la reserva{% endif %}</span><strong>${{ purchase.total|floatformat:'-2g' }} COP</strong></div>

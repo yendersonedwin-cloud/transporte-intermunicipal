@@ -1,7 +1,6 @@
 """Formularios administrativos para rutas, conductores, horarios base y viajes."""
 
 from datetime import datetime
-from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -29,15 +28,19 @@ def _date_widget() -> forms.DateInput:
 
 
 class RouteForm(forms.ModelForm):
-    """Captura la duración estimada de la ruta en horas."""
+    """Captura horas y minutos enteros para la duración estimada de la ruta."""
 
-    duration_hours = forms.DecimalField(
-        label=_("Duración estimada (horas)"),
-        min_value=Decimal("0.1"),
-        max_digits=6,
-        decimal_places=2,
-        help_text=_("Ingresa la duración aproximada en horas (por ejemplo: 2 o 2.5 para 2 h 30 min)."),
-        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.1", "placeholder": "2.5"}),
+    duration_hours = forms.IntegerField(
+        label=_("Horas estimadas"),
+        min_value=0,
+        widget=forms.NumberInput(attrs={"step": "1", "min": "0", "placeholder": "2"}),
+    )
+    duration_minutes_part = forms.IntegerField(
+        label=_("Minutos adicionales"),
+        min_value=0,
+        max_value=59,
+        help_text=_("Ingresa un valor entre 0 y 59; por ejemplo, 2 h y 30 min."),
+        widget=forms.NumberInput(attrs={"step": "1", "min": "0", "max": "59", "placeholder": "30"}),
     )
 
     class Meta:
@@ -47,34 +50,38 @@ class RouteForm(forms.ModelForm):
         fields = ["origin", "destination", "active"]
 
     def __init__(self, *args, **kwargs):
-        """Inicializa el campo en horas a partir de los minutos persistidos."""
+        """Inicializa las dos partes a partir de los minutos persistidos."""
         super().__init__(*args, **kwargs)
         if self.instance and self.instance.pk and self.instance.duration_minutes:
-            hours = (Decimal(self.instance.duration_minutes) / Decimal(60)).quantize(
-                Decimal("0.01")
-            )
-            normalized = hours.normalize()
-            self.fields["duration_hours"].initial = (
-                int(normalized) if normalized == normalized.to_integral_value() else normalized
-            )
+            hours, minutes = divmod(self.instance.duration_minutes, 60)
+            self.fields["duration_hours"].initial = hours
+            self.fields["duration_minutes_part"].initial = minutes
 
     def clean(self):
-        """Convierte las horas a minutos y valida que origen y destino difieran."""
+        """Convierte horas y minutos y valida que origen y destino difieran."""
         cleaned = super().clean()
         origin = (cleaned.get("origin") or "").strip()
         destination = (cleaned.get("destination") or "").strip()
         if origin and destination and origin.casefold() == destination.casefold():
             self.add_error("destination", _("El origen y el destino deben ser diferentes."))
         hours = cleaned.get("duration_hours")
-        if hours is not None:
-            self.instance.duration_minutes = max(1, int(round(hours * 60)))
+        minutes = cleaned.get("duration_minutes_part")
+        if hours is not None and minutes is not None:
+            total_minutes = hours * 60 + minutes
+            if total_minutes <= 0:
+                self.add_error(
+                    "duration_minutes_part", _("La duración total debe ser mayor que cero.")
+                )
+            else:
+                self.instance.duration_minutes = total_minutes
         return cleaned
 
     def save(self, commit=True):
-        """Guarda la ruta conservando la duración convertida a minutos."""
+        """Guarda la ruta con su duración representada en minutos."""
         hours = self.cleaned_data.get("duration_hours")
-        if hours is not None:
-            self.instance.duration_minutes = max(1, int(round(hours * 60)))
+        minutes = self.cleaned_data.get("duration_minutes_part")
+        if hours is not None and minutes is not None:
+            self.instance.duration_minutes = hours * 60 + minutes
         return super().save(commit=commit)
 
 
@@ -171,13 +178,19 @@ class ScheduleDaysForm(forms.Form):
 
 
 class TripForm(forms.ModelForm):
-    """Programa un viaje diario con una sola fecha y horas en formato 24 h (HH:MM)."""
+    """Programa un viaje con fechas y horas locales independientes de salida y llegada."""
 
     travel_date = forms.DateField(
         label=_("Fecha del viaje"),
         input_formats=["%Y-%m-%d"],
         widget=_date_widget(),
-        help_text=_("Fecha única de operación del viaje diario."),
+        help_text=_("Fecha local de salida."),
+    )
+    arrival_date = forms.DateField(
+        label=_("Fecha de llegada"),
+        input_formats=["%Y-%m-%d"],
+        widget=_date_widget(),
+        help_text=_("Indica el día de llegada; puede ser posterior al día de salida."),
     )
     departure_time = forms.TimeField(
         label=_("Hora de salida (24 h)"),
@@ -200,7 +213,12 @@ class TripForm(forms.ModelForm):
 
     def __init__(self, data=None, *args, **kwargs):
         """Carga fecha y horas en formato 24 h y admite el formato anterior si llega en POST."""
-        if data is not None and "travel_date" not in data and "departure" in data and "arrival" in data:
+        if (
+            data is not None
+            and "travel_date" not in data
+            and "departure" in data
+            and "arrival" in data
+        ):
             data = self._from_legacy_datetimes(data)
         super().__init__(data, *args, **kwargs)
         self.fields["schedule"].required = False
@@ -211,6 +229,7 @@ class TripForm(forms.ModelForm):
             dep_local = timezone.localtime(self.instance.departure)
             arr_local = timezone.localtime(self.instance.arrival)
             self.fields["travel_date"].initial = dep_local.date()
+            self.fields["arrival_date"].initial = arr_local.date()
             self.fields["departure_time"].initial = dep_local.time().replace(microsecond=0)
             self.fields["arrival_time"].initial = arr_local.time().replace(microsecond=0)
 
@@ -218,42 +237,45 @@ class TripForm(forms.ModelForm):
     def _from_legacy_datetimes(raw_data):
         """Adapta envíos con departure/arrival completos al nuevo formato diario."""
         data = raw_data.copy()
-        for src, time_key, set_date in (
-            ("departure", "departure_time", True),
-            ("arrival", "arrival_time", False),
+        for src, date_key, time_key in (
+            ("departure", "travel_date", "departure_time"),
+            ("arrival", "arrival_date", "arrival_time"),
         ):
             value = (data.get(src) or "").strip()
-            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
+            for fmt in (
+                "%Y-%m-%d %H:%M:%S",
+                "%Y-%m-%d %H:%M",
+                "%Y-%m-%dT%H:%M:%S",
+                "%Y-%m-%dT%H:%M",
+            ):
                 try:
                     parsed = datetime.strptime(value, fmt)
                 except ValueError:
                     continue
-                if set_date:
-                    data["travel_date"] = parsed.strftime("%Y-%m-%d")
+                data[date_key] = parsed.strftime("%Y-%m-%d")
                 data[time_key] = parsed.strftime("%H:%M:%S")
                 break
         return data
 
     def clean(self):
-        """Combina la fecha única con las horas de 24 h en instantes con zona horaria."""
+        """Combina fechas y horas y valida instantes completos en la zona del proyecto."""
         cleaned = super().clean()
         travel_date = cleaned.get("travel_date")
+        arrival_date = cleaned.get("arrival_date")
         dep_time = cleaned.get("departure_time")
         arr_time = cleaned.get("arrival_time")
-        if travel_date and dep_time and arr_time:
-            if arr_time <= dep_time:
+        if travel_date and arrival_date and dep_time and arr_time:
+            tz = timezone.get_current_timezone()
+            departure = timezone.make_aware(datetime.combine(travel_date, dep_time), tz)
+            arrival = timezone.make_aware(datetime.combine(arrival_date, arr_time), tz)
+            if arrival <= departure:
                 self.add_error(
-                    "arrival_time",
-                    _("La hora de llegada debe ser posterior a la hora de salida."),
+                    "arrival_date",
+                    _("La fecha y hora de llegada deben ser posteriores a la salida."),
                 )
             else:
-                tz = timezone.get_current_timezone()
-                self.instance.departure = timezone.make_aware(
-                    datetime.combine(travel_date, dep_time), tz
-                )
-                self.instance.arrival = timezone.make_aware(
-                    datetime.combine(travel_date, arr_time), tz
-                )
+                self.instance.departure = departure
+                self.instance.arrival = arrival
         return cleaned
 
 

@@ -32,7 +32,14 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
             rows.append((report.nodeid, "fallido"))
     for report in terminalreporter.stats.get("skipped", []):
         rows.append((report.nodeid, "omitido"))
-    relevant = [row for row in rows if any(f"::{marker}" in row[0] or f"/{marker}" in row[0] or f"test_{marker}" in row[0] for marker in wanted)]
+    relevant = [
+        row
+        for row in rows
+        if any(
+            f"::{marker}" in row[0] or f"/{marker}" in row[0] or f"test_{marker}" in row[0]
+            for marker in wanted
+        )
+    ]
     if not relevant:
         relevant = rows
     terminalreporter.write_sep("=", "Matriz R1–R4 compra y reservas")

@@ -1,12 +1,13 @@
 """Datos del titular, los pasajeros y las sillas retenidas por viaje."""
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
 from apps.accounts.models import DocumentType
-from apps.core.validators import numeric_document_validator
+from apps.core.validators import validate_document_for_type
 from apps.routes.models import Trip
 
 
@@ -48,9 +49,16 @@ class Passenger(models.Model):
 
     name = models.CharField(_("nombre completo"), max_length=150)
     document_type = models.CharField(_("tipo de documento"), max_length=16, choices=DocumentType)
-    document = models.CharField(
-        _("número de documento"), max_length=32, validators=[numeric_document_validator]
-    )
+    document = models.CharField(_("número de documento"), max_length=32)
+
+    def clean(self) -> None:
+        """Valida el documento según el tipo y conserva ceros iniciales."""
+        super().clean()
+        if self.document and self.document_type:
+            try:
+                validate_document_for_type(self.document_type, self.document)
+            except ValidationError as error:
+                raise ValidationError({"document": error.messages}) from None
 
 
 class SeatReservation(models.Model):

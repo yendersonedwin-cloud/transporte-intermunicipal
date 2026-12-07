@@ -9,7 +9,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from apps.accounts.models import DocumentType
-from apps.core.validators import numeric_document_validator
+from apps.core.validators import validate_document_for_type
 from apps.routes.models import Trip
 from apps.routes.selectors import upcoming_trips
 
@@ -23,7 +23,15 @@ class PassengerInput(serializers.Serializer):
     number = serializers.IntegerField(min_value=1)
     name = serializers.CharField(max_length=150)
     document_type = serializers.ChoiceField(choices=DocumentType.choices)
-    document = serializers.CharField(max_length=32, validators=[numeric_document_validator])
+    document = serializers.CharField(max_length=32)
+
+    def validate(self, attrs):
+        """Aplica al documento la regla del tipo declarado en el mismo objeto."""
+        try:
+            validate_document_for_type(attrs["document_type"], attrs["document"])
+        except ValidationError as error:
+            raise serializers.ValidationError({"document": error.messages}) from None
+        return attrs
 
 
 class PurchaseInput(serializers.Serializer):

@@ -12,7 +12,8 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.routes.models import Bus, Driver, Route, Trip
 
-from ..models import Purchase, SeatReservation
+from ..forms import PassengerForm
+from ..models import Passenger, Purchase, SeatReservation
 from ..services import SeatConflict, reserve
 
 pytestmark = pytest.mark.django_db
@@ -207,3 +208,75 @@ def test_passenger_document_requires_digits(client, owner, trip):
     )
     assert invalid_api.status_code == 400
     assert not Purchase.objects.exists()
+
+
+def test_passenger_passport_and_text_document_preservation(client, owner, trip):
+    """Acepta el pasaporte alfanumérico y conserva documentos numéricos como texto."""
+    client.force_login(owner)
+
+    web_form = PassengerForm(
+        {
+            "seat-4-name": "Ana Pasajera",
+            "seat-4-document_type": "PASSPORT",
+            "seat-4-document": "AB123456",
+        },
+        prefix="seat-4",
+    )
+    assert web_form.is_valid()
+    assert "pattern" not in web_form.fields["document"].widget.attrs
+    web_response = client.post(
+        f"/bookings/trips/{trip.pk}/seats/",
+        {
+            "step": "reserve",
+            "seat": ["4"],
+            "seat-4-name": "Ana Pasajera",
+            "seat-4-document_type": "PASSPORT",
+            "seat-4-document": "AB123456",
+        },
+    )
+    assert web_response.status_code == 302
+    assert Passenger.objects.get(document_type="PASSPORT").document == "AB123456"
+
+    def api_purchase(number, document_type, document):
+        return client.post(
+            "/api/v1/purchases/",
+            {
+                "trip": trip.pk,
+                "passengers": [
+                    {
+                        "number": number,
+                        "name": "Ana Pasajera",
+                        "document_type": document_type,
+                        "document": document,
+                    }
+                ],
+            },
+            content_type="application/json",
+        )
+
+    passport_response = api_purchase(5, "PASSPORT", "CD654321")
+    assert passport_response.status_code == 201
+    assert Passenger.objects.get(document="CD654321").document == "CD654321"
+
+    zero_padded_response = api_purchase(6, "CITIZEN_ID", "00123456")
+    assert zero_padded_response.status_code == 201
+    assert Passenger.objects.get(document="00123456").document == "00123456"
+
+    rejected = api_purchase(7, "CITIZEN_ID", "AB123456")
+    assert rejected.status_code == 400
+    assert Purchase.objects.count() == 3
+
+    # La validación de dominio protege el servicio aunque se omita el formulario/API.
+    with pytest.raises(ValidationError):
+        reserve(
+            owner,
+            trip.pk,
+            [
+                {
+                    "number": 7,
+                    "name": "Cliente directo",
+                    "document_type": "CITIZEN_ID",
+                    "document": "AB123456",
+                }
+            ],
+        )

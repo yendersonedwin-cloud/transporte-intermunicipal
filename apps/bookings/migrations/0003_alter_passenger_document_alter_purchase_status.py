@@ -10,18 +10,38 @@ class Migration(migrations.Migration):
     """Actualiza el modelo de reservas y pasajeros."""
 
     dependencies = [
-        ('bookings', '0002_alter_purchase_status'),
+        ("bookings", "0002_alter_purchase_status"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='passenger',
-            name='document',
-            field=models.CharField(max_length=32, validators=[django.core.validators.RegexValidator(message='El número de documento debe contener únicamente caracteres numéricos.', regex='\\A[0-9]+\\Z')], verbose_name='número de documento'),
+            model_name="passenger",
+            name="document",
+            field=models.CharField(
+                max_length=32,
+                validators=[
+                    django.core.validators.RegexValidator(
+                        message="El número de documento debe contener únicamente caracteres numéricos.",
+                        regex="\\A[0-9]+\\Z",
+                    )
+                ],
+                verbose_name="número de documento",
+            ),
         ),
         migrations.AlterField(
-            model_name='purchase',
-            name='status',
-            field=models.CharField(choices=[('PENDING', 'Pendiente de pago'), ('EXPIRED', 'Vencida'), ('CANCELLED', 'Cancelada'), ('REJECTED', 'Pago rechazado'), ('CONFIRMED', 'Confirmada')], default='PENDING', max_length=12, verbose_name='estado'),
+            model_name="purchase",
+            name="status",
+            field=models.CharField(
+                choices=[
+                    ("PENDING", "Pendiente de pago"),
+                    ("EXPIRED", "Vencida"),
+                    ("CANCELLED", "Cancelada"),
+                    ("REJECTED", "Pago rechazado"),
+                    ("CONFIRMED", "Confirmada"),
+                ],
+                default="PENDING",
+                max_length=12,
+                verbose_name="estado",
+            ),
         ),
     ]

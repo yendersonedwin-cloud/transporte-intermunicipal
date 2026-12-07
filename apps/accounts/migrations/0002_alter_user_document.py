@@ -10,13 +10,22 @@ class Migration(migrations.Migration):
     """Aplica la validación numérica al documento de cuenta."""
 
     dependencies = [
-        ('accounts', '0001_initial'),
+        ("accounts", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='user',
-            name='document',
-            field=models.CharField(max_length=32, validators=[django.core.validators.RegexValidator(message='El número de documento debe contener únicamente caracteres numéricos.', regex='\\A[0-9]+\\Z')], verbose_name='número de documento'),
+            model_name="user",
+            name="document",
+            field=models.CharField(
+                max_length=32,
+                validators=[
+                    django.core.validators.RegexValidator(
+                        message="El número de documento debe contener únicamente caracteres numéricos.",
+                        regex="\\A[0-9]+\\Z",
+                    )
+                ],
+                verbose_name="número de documento",
+            ),
         ),
     ]

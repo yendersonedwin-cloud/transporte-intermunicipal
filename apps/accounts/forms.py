@@ -6,6 +6,8 @@ from django.contrib.auth.password_validation import (
 )
 from django.utils.translation import gettext_lazy as _
 
+from apps.core.validators import PASSPORT_DOCUMENT_TYPE, validate_document_for_type
+
 from .models import User
 
 
@@ -30,15 +32,32 @@ class RegistrationForm(forms.ModelForm):
 
         model = User
         fields = ["name", "email", "document_type", "document", "phone"]
-        widgets = {
-            "document": forms.TextInput(
-                attrs={
+        widgets = {"document": forms.TextInput()}
+
+    def __init__(self, *args, **kwargs):
+        """Ajusta la sugerencia del navegador al tipo actualmente seleccionado."""
+        super().__init__(*args, **kwargs)
+        document_type = self.data.get("document_type") or self.initial.get("document_type")
+        attrs = self.fields["document"].widget.attrs
+        if document_type != PASSPORT_DOCUMENT_TYPE:
+            attrs.update(
+                {
                     "inputmode": "numeric",
                     "pattern": "[0-9]+",
                     "title": _("Ingresa únicamente caracteres numéricos."),
                 }
             )
-        }
+
+    def clean_document(self):
+        """Rechaza formatos incompatibles antes de enviar el registro al servicio."""
+        value = self.cleaned_data["document"]
+        document_type = self.cleaned_data.get("document_type")
+        if document_type:
+            try:
+                validate_document_for_type(document_type, value)
+            except forms.ValidationError as error:
+                raise forms.ValidationError(error.messages) from None
+        return value
 
     def clean_confirmation(self) -> str:
         """Evita crear una cuenta con una contraseña escrita por error."""

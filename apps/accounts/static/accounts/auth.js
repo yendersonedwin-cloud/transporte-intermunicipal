@@ -17,15 +17,26 @@ document.querySelectorAll('.auth-input input[type="password"]').forEach((input) 
     wrapper.append(button);
 });
 
-document.querySelectorAll('input[name="document"][pattern="[0-9]+"]').forEach((input) => {
-    const checkDigits = () => {
-        const value = input.value;
-        input.setCustomValidity(
-            value && !/^\d+$/.test(value)
-                ? 'El número de documento debe contener únicamente caracteres numéricos.'
-                : ''
+const documentType = document.querySelector('select[name="document_type"]');
+const documentNumber = document.querySelector('input[name="document"]');
+if (documentType && documentNumber) {
+    const updateDocumentRule = () => {
+        const numeric = documentType.value !== 'PASSPORT';
+        if (numeric) {
+            documentNumber.setAttribute('inputmode', 'numeric');
+            documentNumber.setAttribute('pattern', '[0-9]+');
+            documentNumber.setAttribute('title', 'Ingresa únicamente caracteres numéricos.');
+        } else {
+            documentNumber.removeAttribute('inputmode');
+            documentNumber.removeAttribute('pattern');
+            documentNumber.removeAttribute('title');
+        }
+        const invalid = numeric && documentNumber.value && !/^[0-9]+$/.test(documentNumber.value);
+        documentNumber.setCustomValidity(
+            invalid ? 'El número de documento debe contener únicamente caracteres numéricos.' : ''
         );
     };
-    input.addEventListener('input', checkDigits);
-    checkDigits();
-});
+    documentType.addEventListener('change', updateDocumentRule);
+    documentNumber.addEventListener('input', updateDocumentRule);
+    updateDocumentRule();
+}

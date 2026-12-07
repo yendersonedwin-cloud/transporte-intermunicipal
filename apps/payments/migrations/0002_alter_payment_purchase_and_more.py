@@ -10,18 +10,27 @@ class Migration(migrations.Migration):
     """Permite múltiples intentos y restringe a un único pago aprobado."""
 
     dependencies = [
-        ('bookings', '0003_alter_passenger_document_alter_purchase_status'),
-        ('payments', '0001_initial'),
+        ("bookings", "0003_alter_passenger_document_alter_purchase_status"),
+        ("payments", "0001_initial"),
     ]
 
     operations = [
         migrations.AlterField(
-            model_name='payment',
-            name='purchase',
-            field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='payments', to='bookings.purchase', verbose_name='compra'),
+            model_name="payment",
+            name="purchase",
+            field=models.ForeignKey(
+                on_delete=django.db.models.deletion.PROTECT,
+                related_name="payments",
+                to="bookings.purchase",
+                verbose_name="compra",
+            ),
         ),
         migrations.AddConstraint(
-            model_name='payment',
-            constraint=models.UniqueConstraint(condition=models.Q(('approved', True)), fields=('purchase',), name='payments_single_approved_payment'),
+            model_name="payment",
+            constraint=models.UniqueConstraint(
+                condition=models.Q(("approved", True)),
+                fields=("purchase",),
+                name="payments_single_approved_payment",
+            ),
         ),
     ]

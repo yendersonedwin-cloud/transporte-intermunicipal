@@ -96,7 +96,8 @@ def cancel_view(request, pk):
     else:
         messages.success(
             request,
-            _("Reserva #%(pk)s cancelada. Las sillas quedaron disponibles nuevamente.") % {"pk": pk},
+            _("Reserva #%(pk)s cancelada. Las sillas quedaron disponibles nuevamente.")
+            % {"pk": pk},
         )
     next_url = request.POST.get("next", "")
     if next_url and url_has_allowed_host_and_scheme(

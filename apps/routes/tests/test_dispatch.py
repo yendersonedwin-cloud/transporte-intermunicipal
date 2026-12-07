@@ -1,6 +1,6 @@
 """Comprueba cruces, permisos y búsqueda del viaje."""
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 
 import pytest
 from django.core.exceptions import ValidationError
@@ -92,20 +92,22 @@ def test_panel_create(client, setup_trip):
     assert client.get("/api/v1/trips/").json()["count"] == 2
 
 
-def test_route_duration_in_hours_and_board_display(client, setup_trip):
-    """El formulario de ruta recibe horas y convierte a minutos en el modelo."""
+def test_route_duration_in_hours_and_minutes_and_board_display(client, setup_trip):
+    """El formulario guarda minutos y al editar muestra horas y minutos desglosados."""
     admin, _, _ = setup_trip
     client.force_login(admin)
     form_html = client.get("/dispatch/routes/new/").content.decode()
-    assert "Duración estimada (horas)" in form_html
-    assert "minutos" not in form_html.lower()
+    assert "Horas estimadas" in form_html
+    assert "Minutos adicionales" in form_html
+    assert 'step="1"' in form_html
 
     response = client.post(
         "/dispatch/routes/new/",
         {
             "origin": "Pamplona",
             "destination": "Bucaramanga",
-            "duration_hours": "2.5",
+            "duration_hours": "2",
+            "duration_minutes_part": "30",
             "active": "on",
         },
     )
@@ -113,8 +115,43 @@ def test_route_duration_in_hours_and_board_display(client, setup_trip):
     created = Route.objects.get(destination="Bucaramanga")
     assert created.duration_minutes == 150
     assert created.duration_display == "2 h 30 min"
+    edit_html = client.get(f"/dispatch/routes/{created.pk}/").content.decode()
+    assert 'name="duration_hours"' in edit_html and 'value="2"' in edit_html
+    assert 'name="duration_minutes_part"' in edit_html and 'value="30"' in edit_html
+
+    short = client.post(
+        "/dispatch/routes/new/",
+        {
+            "origin": "Pamplona",
+            "destination": "Málaga",
+            "duration_hours": "0",
+            "duration_minutes_part": "45",
+            "active": "on",
+        },
+    )
+    assert short.status_code == 302
+    assert Route.objects.get(destination="Málaga").duration_minutes == 45
     board_html = client.get("/dispatch/").content.decode()
     assert "2 h 30 min" in board_html
+
+
+@pytest.mark.parametrize(("hours", "minutes"), [("0", "0"), ("1", "60")])
+def test_route_duration_rejects_zero_and_invalid_minutes(client, setup_trip, hours, minutes):
+    """Rechaza una duración total nula y minutos fuera del intervalo 0–59."""
+    admin, _, _ = setup_trip
+    client.force_login(admin)
+    response = client.post(
+        "/dispatch/routes/new/",
+        {
+            "origin": "Pamplona",
+            "destination": f"Invalid-{hours}-{minutes}",
+            "duration_hours": hours,
+            "duration_minutes_part": minutes,
+            "active": "on",
+        },
+    )
+    assert response.status_code == 200
+    assert not Route.objects.filter(destination=f"Invalid-{hours}-{minutes}").exists()
 
 
 def test_driver_numeric_document_and_license_help(client, setup_trip):
@@ -170,6 +207,7 @@ def test_daily_24h_trip_form_and_base_schedule(client, setup_trip):
             "bus": data["bus"].pk,
             "driver": data["driver"].pk,
             "travel_date": future_day.strftime("%Y-%m-%d"),
+            "arrival_date": future_day.strftime("%Y-%m-%d"),
             "departure_time": "07:30",
             "arrival_time": "10:30",
             "price": "42000",
@@ -215,3 +253,89 @@ def test_daily_24h_trip_form_and_base_schedule(client, setup_trip):
         },
     ).content.decode()
     assert search_html.count(day_str) == 1
+
+
+def test_overnight_trip_dates_edit_and_resource_conflicts(client, setup_trip):
+    """Guarda y edita una salida nocturna y protege ambos recursos al día siguiente."""
+    admin, data, _ = setup_trip
+    client.force_login(admin)
+    today = timezone.localdate()
+    days_to_monday = (7 - today.weekday()) % 7 or 7
+    monday = today + timedelta(days=days_to_monday)
+    tuesday = monday + timedelta(days=1)
+    post_data = {
+        "route": data["route"].pk,
+        "bus": data["bus"].pk,
+        "driver": data["driver"].pk,
+        "travel_date": monday.strftime("%Y-%m-%d"),
+        "departure_time": "23:30",
+        "arrival_date": tuesday.strftime("%Y-%m-%d"),
+        "arrival_time": "01:00",
+        "price": "45000",
+    }
+    response = client.post("/dispatch/trips/new/", post_data)
+    assert response.status_code == 302
+    overnight = Trip.objects.get(departure__date=monday, arrival__date=tuesday)
+    assert timezone.localtime(overnight.departure).date() == monday
+    assert timezone.localtime(overnight.arrival).date() == tuesday
+
+    edit_response = client.get(f"/dispatch/trips/{overnight.pk}/")
+    assert edit_response.status_code == 200
+    edit_form = edit_response.context["form"]
+    assert edit_form["travel_date"].value() == monday
+    assert edit_form["arrival_date"].value() == tuesday
+    assert monday.strftime("%Y-%m-%d") in edit_response.content.decode()
+    assert tuesday.strftime("%Y-%m-%d") in edit_response.content.decode()
+
+    public_card = client.get(
+        "/",
+        {
+            "origin": data["route"].origin,
+            "destination": data["route"].destination,
+            "date": monday.strftime("%Y-%m-%d"),
+        },
+    ).content.decode()
+    assert tuesday.strftime("%d/%m/%Y") in public_card
+
+    tz = timezone.get_current_timezone()
+    overlap_start = timezone.make_aware(datetime.combine(tuesday, time(0, 30)), tz)
+    overlap_end = timezone.make_aware(datetime.combine(tuesday, time(2, 0)), tz)
+    other_driver = Driver.objects.create(name="Otro Conductor", document="009")
+    with pytest.raises(ValidationError, match="horario"):
+        save_trip(
+            admin,
+            Trip(
+                route=data["route"],
+                bus=data["bus"],
+                driver=other_driver,
+                departure=overlap_start,
+                arrival=overlap_end,
+                price=45000,
+            ),
+        )
+
+    other_bus = Bus.objects.create(plate="ZXY987", model="Demo", capacity=20)
+    with pytest.raises(ValidationError, match="horario"):
+        save_trip(
+            admin,
+            Trip(
+                route=data["route"],
+                bus=other_bus,
+                driver=data["driver"],
+                departure=overlap_start,
+                arrival=overlap_end,
+                price=45000,
+            ),
+        )
+
+    # El intervalo semiabierto permite despachar exactamente al finalizar el viaje anterior.
+    back_to_back = Trip(
+        route=data["route"],
+        bus=data["bus"],
+        driver=data["driver"],
+        departure=overnight.arrival,
+        arrival=timezone.make_aware(datetime.combine(tuesday, time(3, 0)), tz),
+        price=45000,
+    )
+    save_trip(admin, back_to_back)
+    assert Trip.objects.filter(departure=overnight.arrival).exists()

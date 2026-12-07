@@ -11,6 +11,25 @@
     const fields = (card) => Array.from(card.querySelectorAll(
         '.passenger-fields input, .passenger-fields select'
     ));
+    function updateDocumentRule(card) {
+        const type = card.querySelector('[name$="-document_type"]');
+        const document = card.querySelector('[name$="-document"]');
+        if (!type || !document) return;
+        const numeric = type.value !== "PASSPORT";
+        if (numeric) {
+            document.setAttribute("inputmode", "numeric");
+            document.setAttribute("pattern", "[0-9]+");
+            document.setAttribute("title", "Ingresa únicamente caracteres numéricos.");
+        } else {
+            document.removeAttribute("inputmode");
+            document.removeAttribute("pattern");
+            document.removeAttribute("title");
+        }
+        const invalid = numeric && document.value && !/^[0-9]+$/.test(document.value);
+        document.setCustomValidity(
+            invalid ? "El número de documento debe contener únicamente caracteres numéricos." : ""
+        );
+    }
     const complete = (card) => fields(card).every((field) =>
         field.value.trim() !== "" && field.validity.valid
     );
@@ -35,6 +54,11 @@
 
     const firstError = cards.find((card) => card.querySelector(".errorlist"));
     cards.forEach((card, index) => {
+        updateDocumentRule(card);
+        card.querySelector('[name$="-document_type"]')?.addEventListener("change", () => {
+            updateDocumentRule(card);
+            updateProgress();
+        });
         card.open = firstError ? card === firstError || !!card.querySelector(".errorlist") : index === 0;
         const fill = card.querySelector(".passenger-fill");
         if (fill) {
@@ -73,12 +97,7 @@
     }, true);
     form.addEventListener("input", (event) => {
         if (event.target.matches('[name$="-document"]')) {
-            const value = event.target.value;
-            event.target.setCustomValidity(
-                value && !/^\d+$/.test(value)
-                    ? "El número de documento debe contener únicamente caracteres numéricos."
-                    : ""
-            );
+            updateDocumentRule(event.target.closest("[data-passenger]"));
         }
         updateProgress();
     });

@@ -81,7 +81,9 @@ class Driver(BaseModel):
     license_number = models.CharField(
         _("licencia de conducción"),
         max_length=40,
-        help_text=_("Número y categoría de la licencia de conducción del conductor (ej. C2-12345678)."),
+        help_text=_(
+            "Número y categoría de la licencia de conducción del conductor (ej. C2-12345678)."
+        ),
     )
     phone = models.CharField(_("teléfono"), max_length=32)
     active = models.BooleanField(_("activo"), default=True)
@@ -118,9 +120,7 @@ class TripSchedule(BaseModel):
                 condition=Q(arrival_time__gt=F("departure_time")),
                 name="routes_schedule_valid_interval",
             ),
-            models.CheckConstraint(
-                condition=Q(price__gt=0), name="routes_schedule_positive_price"
-            ),
+            models.CheckConstraint(condition=Q(price__gt=0), name="routes_schedule_positive_price"),
         ]
 
     def clean(self) -> None:

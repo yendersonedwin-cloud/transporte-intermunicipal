@@ -22,6 +22,7 @@ MOBILE_UA = (
     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
 )
 
+
 def _client(user_agent):
     """Construye un cliente HTTP con el agente de usuario del dispositivo."""
     return Client(HTTP_USER_AGENT=user_agent)
@@ -84,7 +85,9 @@ def test_r4_counter_script_and_responsive_assets():
     assert "seatCount.textContent" in seats_js
     assert "price * count" in seats_js
     home_css = (base / "apps/routes/static/routes/home.css").read_text(encoding="utf-8")
-    picker_css = (base / "apps/bookings/static/bookings/seat-picker.css").read_text(encoding="utf-8")
+    picker_css = (base / "apps/bookings/static/bookings/seat-picker.css").read_text(
+        encoding="utf-8"
+    )
     assert "@media (max-width: 560px)" in home_css
     assert "@media (max-width: 800px)" in picker_css
     assert ".booking-columns" in picker_css

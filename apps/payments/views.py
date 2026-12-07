@@ -3,7 +3,6 @@
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
-from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_http_methods
 
 from apps.bookings.selectors import own_purchase
@@ -16,7 +15,7 @@ from .services import PaymentError, cancel, pay, refund_quote
 @login_required
 @require_http_methods(["GET", "POST"])
 def checkout(request, pk):
-    """Permite al titular pagar o reintentar el cobro mientras la reserva siga vigente."""
+    """Permite al titular pagar o consultar el resultado del intento."""
     purchase = own_purchase(request.user, pk)
     form = PayForm(request.POST if request.method == "POST" else None)
     if form.is_valid():
@@ -26,16 +25,11 @@ def checkout(request, pk):
             form.add_error(None, str(error))
             purchase.refresh_from_db()
         else:
-            if payment.approved:
-                return redirect("payment-tickets")
-            form.add_error(
-                None,
-                _(
-                    "El pago fue rechazado. Tus sillas siguen apartadas hasta el vencimiento; "
-                    "puedes reintentar con otro medio de pago."
-                ),
+            return (
+                redirect("payment-tickets")
+                if payment.approved
+                else redirect("booking-detail", pk=pk)
             )
-            purchase.refresh_from_db()
     return render(request, "payments/checkout.html", {"purchase": purchase, "form": form})
 
 

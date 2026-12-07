@@ -56,28 +56,45 @@
   const driverField = document.getElementById('id_driver');
   const priceField = document.getElementById('id_price');
   const scheduleField = document.getElementById('id_schedule');
+  const departureDateField = document.getElementById('id_travel_date');
   const depTimeField = document.getElementById('id_departure_time');
+  const arrivalDateField = document.getElementById('id_arrival_date');
   const arrTimeField = document.getElementById('id_arrival_time');
 
   let arrivalTouched = Boolean(arrTimeField && arrTimeField.value);
   if (arrTimeField) {
     arrTimeField.addEventListener('input', () => { arrivalTouched = true; });
   }
+  if (arrivalDateField) {
+    arrivalDateField.addEventListener('input', () => { arrivalTouched = true; });
+    arrivalDateField.addEventListener('change', () => { arrivalTouched = true; });
+  }
 
   function updateArrivalFromRoute() {
-    if (!routeField || !depTimeField || !arrTimeField || arrivalTouched) return;
+    if (!routeField || !departureDateField || !depTimeField || !arrTimeField || arrivalTouched) return;
     const minutes = Number(durations[routeField.value]);
     const match = /^(\d{2}):(\d{2})/.exec(depTimeField.value);
-    if (!Number.isFinite(minutes) || !match) return;
+    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(departureDateField.value);
+    if (!Number.isFinite(minutes) || !match || !dateMatch) return;
     const totalMinutes = Number(match[1]) * 60 + Number(match[2]) + minutes;
-    if (totalMinutes >= 24 * 60) return;
-    const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+    const dayOffset = Math.floor(totalMinutes / (24 * 60));
+    const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
     const mm = String(totalMinutes % 60).padStart(2, '0');
     arrTimeField.value = `${hh}:${mm}`;
+    if (arrivalDateField) {
+      const date = new Date(
+        Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]) + dayOffset
+      );
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      arrivalDateField.value = `${year}-${month}-${day}`;
+    }
   }
 
   if (routeField) routeField.addEventListener('change', updateArrivalFromRoute);
   if (depTimeField) depTimeField.addEventListener('change', updateArrivalFromRoute);
+  if (departureDateField) departureDateField.addEventListener('change', updateArrivalFromRoute);
 
   if (scheduleField) {
     scheduleField.addEventListener('change', () => {
@@ -90,6 +107,9 @@
       if (arrTimeField) {
         arrTimeField.value = chosen.arrival_time;
         arrivalTouched = true;
+      }
+      if (arrivalDateField && departureDateField) {
+        arrivalDateField.value = departureDateField.value;
       }
       if (priceField) priceField.value = chosen.price;
     });
