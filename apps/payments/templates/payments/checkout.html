@@ -19,7 +19,6 @@
 {% endif %}
 {% if purchase.status == 'PENDING' %}
 <section class="checkout-clock booking-panel" id="checkout-clock" data-expires="{{ purchase.expires_at|date:'U' }}" data-server-now="{% now 'U' %}">
-<section class="checkout-clock booking-panel" id="checkout-clock" data-expires="{{ purchase.expires_at|date:'U' }}" data-server-now="{% now 'U' %}">
 <div class="clock-icon"><span class="material-symbols-outlined" aria-hidden="true">schedule</span></div>
 <div class="clock-copy"><strong id="clock-title">Tu reserva sigue activa</strong><p class="muted" id="clock-message">Completa el pago antes de las {{ purchase.expires_at|date:'H:i:s' }}.</p></div>
 <strong id="checkout-countdown" class="clock-value" role="timer" aria-label="Tiempo restante">--:--</strong>
