@@ -86,3 +86,4 @@ class RegistrationInvitation(models.Model):
     email = models.EmailField()
     token_hash = models.CharField(max_length=64, unique=True)
     expires_at = models.DateTimeField(db_index=True)
+    profile = models.JSONField(default=dict)

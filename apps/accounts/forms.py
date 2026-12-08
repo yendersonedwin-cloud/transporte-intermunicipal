@@ -65,9 +65,3 @@ class RegistrationForm(forms.ModelForm):
         if self.cleaned_data.get("password") != value:
             raise forms.ValidationError(_("Las contraseñas deben coincidir."))
         return value
-
-
-class RegistrationEmailForm(forms.Form):
-    """Solicita el correo al que se enviará el enlace de registro."""
-
-    email = forms.EmailField(label=_("Correo electrónico"))

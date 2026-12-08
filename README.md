@@ -508,7 +508,7 @@ diseño web, automatización, pruebas y documentación.
 - [Registro de aportes](docs/contributions.md)
 ### Verificar el correo al registrarse
 
-En **Registrarme**, ingresa tu correo y abre el enlace recibido. Tendrás 30 minutos para completar el formulario y elegir tu contraseña. La cuenta se crea al enviar ese formulario. Las cuentas existentes siguen usando su acceso habitual.
+En **Registrarme**, completa el formulario y abre el enlace enviado a tu correo en los siguientes 30 minutos. Al abrirlo, se activa tu cuenta y puedes iniciar sesión. Las cuentas existentes siguen usando su acceso habitual.
 
 Por defecto el correo de desarrollo aparece en `docker compose logs web`. Para recibirlo en un buzón real, configura en tu archivo local `.env` los datos del servicio SMTP que usarás:
 

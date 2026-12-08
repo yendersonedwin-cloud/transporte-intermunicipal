@@ -1,17 +1,17 @@
 {% extends 'accounts/auth_base.html' %}
-{% block title %}Verificación de correo{% endblock %}
+{% block title %}Activación de cuenta{% endblock %}
 {% block content %}
 <div class="auth-intro">
 {% if sent %}
-<h1 id="auth-title">Revisa tu correo</h1><p>Si el correo está disponible para registro, recibirás un enlace para crear tu cuenta. Vence en 30 minutos. Revisa también la carpeta de spam.</p>
-<a href="{% url 'accounts:signup' %}">Solicitar otro enlace</a>
-{% elif expired %}
-<h1 id="auth-title">El enlace ya no está disponible</h1>
-<p>Si ya completaste tu registro, puedes ingresar. Para un registro pendiente, solicita otro enlace.</p>
-<a href="{% url 'accounts:signup' %}">Solicitar otro enlace</a>
+<h1 id="auth-title">Revisa tu correo para activar tu cuenta</h1>
+<p>Enviamos un enlace válido durante 30 minutos. Revisa también la carpeta de spam.</p>
+{% elif activated %}
+<h1 id="auth-title">Cuenta activada</h1>
+<p>Ya puedes iniciar sesión con tu correo y contraseña.</p>
 {% else %}
-<h1 id="auth-title">Verifica tu correo</h1><p>Te enviaremos un enlace para que puedas completar el registro y elegir tu contraseña.</p>
-<form method="post" class="auth-form">{% csrf_token %}{{ form.as_p }}<button class="pill auth-submit">Enviar enlace</button></form>
+<h1 id="auth-title">Este enlace ya no está disponible</h1>
+<p>Si ya activaste tu cuenta, puedes ingresar. Si el enlace venció, vuelve a registrarte.</p>
+<a href="{% url 'accounts:signup' %}">Volver al registro</a>
 {% endif %}
-</div><a class="auth-return" href="{% url 'accounts:login' %}">Volver al ingreso</a>
+</div><a class="pill auth-submit" href="{% url 'accounts:login' %}">Iniciar sesión</a>
 {% endblock %}
