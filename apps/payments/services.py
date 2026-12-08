@@ -100,6 +100,9 @@ def charge_locked(
     previous_attempt = Payment.objects.filter(purchase=purchase, reference=ref).first()
     if previous_attempt is not None:
         return previous_attempt
+    now = timezone.now()
+    if purchase.expires_at <= now or trip.departure <= now:
+        raise ReservationExpired(_("El plazo terminó antes de autorizar el pago."))
     approved = gateway.authorize(ref, purchase.total, method)
     if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
         if approved and not gateway.refund(f"timeout-{purchase.pk}", ref, purchase.total):

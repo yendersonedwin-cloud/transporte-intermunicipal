@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import pytest
@@ -15,7 +15,7 @@ from apps.accounts.models import User
 from apps.bookings.models import SeatStatus
 from apps.bookings.services import reserve
 from apps.payments.models import Payment, Refund, Ticket
-from apps.payments.services import PaymentError, cancel, pay, refund_quote
+from apps.payments.services import PaymentError, ReservationExpired, cancel, pay, refund_quote
 from apps.routes.models import Bus, Driver, Route, Trip
 
 pytestmark = pytest.mark.django_db
@@ -298,3 +298,16 @@ def test_api_reuses_rejected_attempt(client, purchase, settings):
     assert first.json()["reference"] == repeated.json()["reference"]
     assert Payment.objects.filter(purchase=purchase).count() == 1
     assert not Ticket.objects.filter(reservation__purchase=purchase).exists()
+
+
+def test_expiry_before_gateway_call(purchase):
+    """Evita solicitar un cobro cuando vence el plazo antes de la autorización."""
+    gateway = Mock()
+    before = purchase.expires_at - timedelta(seconds=1)
+    with patch("apps.payments.services.timezone.now", side_effect=[before, purchase.expires_at]):
+        with pytest.raises(ReservationExpired):
+            pay(purchase.owner, purchase.pk, "PSE", gateway)
+    gateway.authorize.assert_not_called()
+    purchase.refresh_from_db()
+    assert purchase.status == "EXPIRED"
+    assert purchase.seats.filter(status=SeatStatus.RELEASED).count() == 2
