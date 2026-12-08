@@ -506,3 +506,20 @@ diseño web, automatización, pruebas y documentación.
 
 - [Guía de contribución](CONTRIBUTING.md)
 - [Registro de aportes](docs/contributions.md)
+### Verificar el correo al registrarse
+
+En **Registrarme**, completa el formulario y abre el enlace enviado a tu correo en los siguientes 30 minutos. Al abrirlo, se activa tu cuenta y puedes iniciar sesión. Las cuentas existentes siguen usando su acceso habitual.
+
+Por defecto el correo de desarrollo aparece en `docker compose logs web`. Para recibirlo en un buzón real, configura en tu archivo local `.env` los datos del servicio SMTP que usarás:
+
+```dotenv
+EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend
+EMAIL_HOST=smtp.tu-proveedor.example
+EMAIL_PORT=587
+EMAIL_USE_TLS=true
+EMAIL_HOST_USER=usuario-del-servicio
+EMAIL_HOST_PASSWORD=credencial-del-servicio
+DEFAULT_FROM_EMAIL=remitente-autorizado@tu-dominio.example
+```
+
+Usa un proveedor con STARTTLS, el remitente autorizado y su credencial de aplicación. Mantén esa credencial en tu equipo. Ejecuta `docker compose up -d --build web` y luego `docker compose exec web python manage.py migrate`. El enlace usa la dirección con la que abriste el sitio: en una demo local, ábrelo en el mismo computador. Para otros equipos se necesita una dirección del sitio accesible desde ellos.
