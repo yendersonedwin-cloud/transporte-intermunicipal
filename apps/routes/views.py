@@ -5,18 +5,24 @@ from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.db.models import Count, Min
 from django.db.models.deletion import ProtectedError
-from django.forms import modelform_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from django.views.decorators.http import require_POST
 
-from .models import Bus, Driver, Route, Trip
+from .forms import DISPATCH_FORMS, ScheduleDaysForm
+from .models import Bus, Driver, Route, Trip, TripSchedule, format_duration
 from .selectors import TripFilter, upcoming_trips
-from .services import save_trip
+from .services import generate_trips_from_schedule, save_trip
 
-CATALOG = {"routes": Route, "buses": Bus, "drivers": Driver, "trips": Trip}
+CATALOG = {
+    "routes": Route,
+    "buses": Bus,
+    "drivers": Driver,
+    "schedules": TripSchedule,
+    "trips": Trip,
+}
 
 
 def search(request):
@@ -30,12 +36,15 @@ def search(request):
         .distinct()
         .order_by("route__origin", "route__destination")
     )
-    featured = (
-        upcoming.order_by()
-        .values("route__origin", "route__destination", "route__duration_minutes")
-        .annotate(price=Min("price"), departures=Count("pk"))
-        .order_by("-departures", "route__origin", "route__destination")[:3]
-    )
+    featured = [
+        {**row, "duration_display": format_duration(row["route__duration_minutes"])}
+        for row in (
+            upcoming.order_by()
+            .values("route__origin", "route__destination", "route__duration_minutes")
+            .annotate(price=Min("price"), departures=Count("pk"))
+            .order_by("-departures", "route__origin", "route__destination")[:3]
+        )
+    ]
     return render(
         request,
         "routes/search.html",
@@ -72,12 +81,11 @@ def dispatch_board(request):
 def edit_record(request, kind, pk=None):
     """Presenta errores del formulario y del servicio en la misma pantalla."""
     model = CATALOG.get(kind)
-    if model is None:
+    form_class = DISPATCH_FORMS.get(kind)
+    if model is None or form_class is None:
         raise Http404
     record = get_object_or_404(model, pk=pk) if pk else model()
-    form = modelform_factory(model, exclude=[])(
-        request.POST if request.method == "POST" else None, instance=record
-    )
+    form = form_class(request.POST if request.method == "POST" else None, instance=record)
     if form.is_valid():
         try:
             if model is Trip:
@@ -87,8 +95,56 @@ def edit_record(request, kind, pk=None):
         except ValidationError as error:
             form.add_error(None, error.messages)
         else:
-            return redirect("dispatch-board")
-    return render(request, "routes/edit.html", {"form": form, "label": model._meta.verbose_name})
+            return redirect(f"{redirect('dispatch-board').url}#{kind}")
+    context = {"form": form, "label": model._meta.verbose_name, "kind": kind}
+    if kind in ("trips", "schedules"):
+        context["route_durations"] = {
+            str(route.pk): route.duration_minutes for route in Route.objects.all()
+        }
+    if kind == "trips":
+        context["base_schedules"] = {
+            str(s.pk): {
+                "route": str(s.route_id),
+                "bus": str(s.bus_id),
+                "driver": str(s.driver_id),
+                "departure_time": s.departure_time.strftime("%H:%M"),
+                "arrival_time": s.arrival_time.strftime("%H:%M"),
+                "price": str(s.price),
+            }
+            for s in TripSchedule.objects.filter(active=True).order_by("pk")
+        }
+    return render(request, "routes/edit.html", context)
+
+
+@staff_member_required(login_url="accounts:login")
+def assign_schedule_days(request, pk):
+    """Asocia uno o varios días programados sobre un horario diario base."""
+    schedule = get_object_or_404(
+        TripSchedule.objects.select_related("route", "bus", "driver"), pk=pk
+    )
+    form = ScheduleDaysForm(request.POST if request.method == "POST" else None)
+    if form.is_valid():
+        try:
+            created = generate_trips_from_schedule(
+                request.user,
+                schedule,
+                form.cleaned_data["start_date"],
+                form.cleaned_data["resolved_end_date"],
+            )
+        except ValidationError as error:
+            form.add_error(None, error.messages)
+        else:
+            messages.success(
+                request,
+                _("Se programaron %(count)s viaje(s) desde el horario base.")
+                % {"count": len(created)},
+            )
+            return redirect(f"{redirect('dispatch-board').url}#trips")
+    return render(
+        request,
+        "routes/schedule_assign.html",
+        {"schedule": schedule, "form": form},
+    )
 
 
 @staff_member_required(login_url="accounts:login")

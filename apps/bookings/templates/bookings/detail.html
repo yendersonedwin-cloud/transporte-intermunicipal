@@ -6,15 +6,23 @@
 <link rel="stylesheet" href="{% static 'bookings/reservation.css' %}?v=2">
 {% endblock %}
 {% block booking_content %}
-<a class="booking-back" href="{% url 'trip-search' %}#results">← Buscar viajes</a>
+<div class="booking-nav-links">
+    <a class="booking-back" href="{% url 'trip-search' %}#results">← Buscar viajes</a>
+    <a class="booking-back" href="{% url 'booking-pending-list' %}">Mis reservas pendientes</a>
+</div>
 {% if purchase.status == 'PENDING' or purchase.status == 'CONFIRMED' %}
 <nav class="booking-progress" aria-label="Progreso de compra">
     <span class="done">1. Viaje</span><span class="done">2. Sillas</span><span class="done">3. Pasajeros</span>
     {% if purchase.status == 'CONFIRMED' %}<span class="done" aria-current="step">4. Pago</span>{% else %}<span aria-current="step">4. Pago</span>{% endif %}
 </nav>
 {% endif %}
+{% if messages %}
+    {% for message in messages %}
+        <div class="booking-alert" role="status">{{ message }}</div>
+    {% endfor %}
+{% endif %}
 <div class="booking-heading reservation-heading" id="reservation-heading">
-    <span class="eyebrow green">{% if purchase.status == 'EXPIRED' %}ESTADO DE TU RESERVA{% else %}TU AVENTURA VÍA ANDINA{% endif %}</span>
+    <span class="eyebrow green">{% if purchase.status == 'EXPIRED' or purchase.status == 'CANCELLED' %}ESTADO DE TU RESERVA{% else %}TU AVENTURA VÍA ANDINA{% endif %}</span>
     {% if purchase.status == 'PENDING' %}
         <h1 id="reservation-title">¡Tus sillas están reservadas!</h1>
         <p class="muted" id="reservation-description">Completa el pago para confirmar tu viaje.</p>
@@ -22,6 +30,8 @@
         <h1>¡Tu viaje está confirmado!</h1><p class="muted">Consulta tus tiquetes y sus condiciones desde tu cuenta.</p>
     {% elif purchase.status == 'EXPIRED' %}
         <h1>Tu tiempo de reserva ha terminado</h1><p class="muted">Puedes consultar nuevamente los horarios y elegir las sillas disponibles para tu viaje.</p>
+    {% elif purchase.status == 'CANCELLED' %}
+        <h1>Reserva cancelada</h1><p class="muted">Cancelaste esta reserva antes de pagar y tus sillas quedaron disponibles nuevamente.</p>
     {% elif purchase.status == 'REJECTED' %}
         <h1>El pago no fue aprobado</h1><p class="muted">La reserva no está confirmada. Puedes iniciar una nueva búsqueda.</p>
     {% else %}
@@ -38,20 +48,21 @@
     <p class="timer-expiry">Vence el {{ purchase.expires_at|date:'d/m/Y' }} a las {{ purchase.expires_at|date:'H:i:s' }}.</p>
     <p id="timer-announcement" class="visually-hidden" role="status"></p>
 </section>
-{% elif purchase.status == 'EXPIRED' or purchase.status == 'REJECTED' %}
+{% elif purchase.status == 'EXPIRED' or purchase.status == 'REJECTED' or purchase.status == 'CANCELLED' %}
 <section class="reservation-state booking-panel {% if purchase.status == 'REJECTED' %}state-rejected{% else %}state-expired{% endif %}">
-    <span class="material-symbols-outlined reservation-icon" aria-hidden="true">{% if purchase.status == 'EXPIRED' %}schedule{% else %}error{% endif %}</span>
-    <div><h2>{% if purchase.status == 'EXPIRED' %}El plazo de pago finalizó{% else %}Pago rechazado{% endif %}</h2><p>{% if purchase.status == 'EXPIRED' %}No se completó el pago dentro del tiempo disponible. Tus sillas ya no están reservadas. Para continuar, inicia una nueva reserva.{% else %}No se aprobó el pago y tus sillas ya no están reservadas. Puedes iniciar una nueva reserva.{% endif %}</p></div>
+    <span class="material-symbols-outlined reservation-icon" aria-hidden="true">{% if purchase.status == 'EXPIRED' %}schedule{% elif purchase.status == 'CANCELLED' %}cancel{% else %}error{% endif %}</span>
+    <div><h2>{% if purchase.status == 'EXPIRED' %}El plazo de pago finalizó{% elif purchase.status == 'CANCELLED' %}Reserva cancelada{% else %}Pago rechazado{% endif %}</h2><p>{% if purchase.status == 'EXPIRED' %}No se completó el pago dentro del tiempo disponible. Tus sillas ya no están reservadas. Para continuar, inicia una nueva reserva.{% elif purchase.status == 'CANCELLED' %}Esta reserva fue cancelada y el enlace de pago quedó deshabilitado. Puedes elegir otro viaje o nuevas sillas.{% else %}No se aprobó el pago y tus sillas ya no están reservadas. Puedes iniciar una nueva reserva.{% endif %}</p></div>
 </section>
 {% endif %}
 <div class="booking-columns reservation-columns">
     <section class="booking-panel" aria-labelledby="reservation-trip-title">
         <span class="eyebrow green">DETALLES DE TU VIAJE</span>
         <h2 id="reservation-trip-title" class="reservation-route">{{ purchase.trip.route }}</h2>
+        <p class="trip-single-date">Fecha del viaje: <strong>{{ purchase.trip.departure|date:'d/m/Y' }}</strong></p>
         <div class="reservation-times booking-times">
-            <div><small>Salida · {{ purchase.trip.departure|date:'d/m/Y' }}</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div>
+            <div><small>Salida</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div>
             <span aria-hidden="true">→</span>
-            <div><small>Llegada · {{ purchase.trip.arrival|date:'d/m/Y' }}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div>
+            <div><small>Llegada{% if purchase.trip.arrival|date:'d/m/Y' != purchase.trip.departure|date:'d/m/Y' %} · {{ purchase.trip.arrival|date:'d/m/Y' }}{% endif %}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div>
         </div>
         <h3 class="reservation-passengers-title">Pasajeros de la reserva</h3>
         <div class="reservation-passengers">
@@ -74,9 +85,14 @@
         <div class="reservation-actions">
             {% if purchase.status == 'PENDING' and seconds > 0 %}
                 <a id="reservation-pay" class="pill booking-continue" href="{% url 'payment-checkout' purchase.pk %}">Continuar al pago →</a>
+                <form method="post" action="{% url 'booking-cancel' purchase.pk %}" class="pending-cancel-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{% url 'booking-detail' purchase.pk %}">
+                    <button type="submit" class="pill danger-outline booking-continue">Cancelar reserva</button>
+                </form>
             {% elif purchase.status == 'CONFIRMED' %}
                 <a class="pill booking-continue" href="{% url 'payment-tickets' %}">Ver mis tiquetes →</a>
-            {% elif purchase.status == 'EXPIRED' or purchase.status == 'REJECTED' %}
+            {% elif purchase.status == 'EXPIRED' or purchase.status == 'REJECTED' or purchase.status == 'CANCELLED' %}
                 <a class="pill booking-continue" href="{% url 'trip-search' %}?origin={{ purchase.trip.route.origin|urlencode }}&amp;destination={{ purchase.trip.route.destination|urlencode }}#results">Consultar otras salidas →</a>
             {% endif %}
             <a class="pill outline booking-continue" href="{% url 'trip-search' %}#results">Buscar otro viaje</a>
@@ -87,5 +103,5 @@
 {% endblock %}
 {% block scripts %}
 {{ block.super }}
-<script defer src="{% static 'bookings/timer.js' %}?v=2"></script>
+<script defer src="{% static 'bookings/timer.js' %}?v=3"></script>
 {% endblock %}

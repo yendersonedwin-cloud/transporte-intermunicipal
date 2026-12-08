@@ -60,10 +60,11 @@
         <span class="eyebrow green">TU VIAJE</span>
         <h2 id="passenger-summary-title">Resumen del viaje</h2>
         <p class="summary-route">{{ trip.route }}</p>
+        <p class="muted" style="margin:6px 0 0;font-size:.86rem;">Fecha: <strong>{{ trip.departure|date:'d/m/Y' }}</strong></p>
         <div class="booking-times passenger-times">
-            <div><small>Salida · {{ trip.departure|date:'d/m/Y' }}</small><strong>{{ trip.departure|date:'H:i' }}</strong></div>
+            <div><small>Salida</small><strong>{{ trip.departure|date:'H:i' }}</strong></div>
             <span aria-hidden="true">→</span>
-            <div><small>Llegada · {{ trip.arrival|date:'d/m/Y' }}</small><strong>{{ trip.arrival|date:'H:i' }}</strong></div>
+            <div><small>Llegada{% if trip.arrival|date:'d/m/Y' != trip.departure|date:'d/m/Y' %} · {{ trip.arrival|date:'d/m/Y' }}{% endif %}</small><strong>{{ trip.arrival|date:'H:i' }}</strong></div>
         </div>
         <div class="summary-line"><span>Tarifa por pasajero</span><strong>${{ trip.price|floatformat:'-2g' }} COP</strong></div>
         <div class="summary-line"><span>Pasajeros</span><strong>{{ rows|length }}</strong></div>

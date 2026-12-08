@@ -16,12 +16,23 @@ class PaymentMethod(models.TextChoices):
 class Payment(models.Model):
     """Registra el resultado definitivo del intento de pago de la compra."""
 
-    purchase = models.OneToOneField(Purchase, on_delete=models.PROTECT, verbose_name=_("compra"))
+    purchase = models.ForeignKey(Purchase, on_delete=models.PROTECT, verbose_name=_("compra"))
     method = models.CharField(_("medio de pago"), max_length=8, choices=PaymentMethod)
     amount = models.DecimalField(_("monto"), max_digits=13, decimal_places=2)
     reference = models.CharField(_("referencia"), max_length=80, unique=True)
     approved = models.BooleanField(_("aprobado"))
     created_at = models.DateTimeField(_("fecha de pago"), auto_now_add=True)
+
+    class Meta:
+        """Permite varios intentos y un solo pago aprobado por compra."""
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["purchase"],
+                condition=models.Q(approved=True),
+                name="payments_one_approved_per_purchase",
+            ),
+        ]
 
 
 class Ticket(models.Model):

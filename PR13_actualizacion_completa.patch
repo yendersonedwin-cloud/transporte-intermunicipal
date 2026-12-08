@@ -1,0 +1,1768 @@
+diff --git a/Coordinacion_reservas_y_pagos.md b/Coordinacion_reservas_y_pagos.md
+new file mode 100644
+index 0000000..0671d55
+--- /dev/null
++++ b/Coordinacion_reservas_y_pagos.md
+@@ -0,0 +1,17 @@
++
++
++## Separación de responsabilidades según la revisión recibida
++
++Para evitar implementar dos veces la misma lógica: **Aura conserva en el PR #14 el reintento de pago y su migración**. Lizeth mantiene en el PR #13 **Mis reservas pendientes**, la cancelación y el enlace **Continuar al pago**. Ese enlace debe abrir `payment-checkout` con el `purchase.pk` de la propia reserva; no debe crear otra compra ni cambiar la silla o el vencimiento.
++
++### Criterios de la prueba conjunta
++
++Con ambos PR presentes en la misma base de código y una reserva de demostración:
++
++1. Anotar el identificador de reserva, la silla y `expires_at` al crearla.
++2. Simular rechazo de pago. Verificar que la compra permanece pendiente, la misma silla sigue apartada y `expires_at` no cambia.
++3. Salir de checkout, volver a **Mis reservas pendientes** y comprobar que aparece el mismo `purchase.pk`, la misma silla y el tiempo restante real (por ejemplo, alrededor de 8 minutos si han pasado 2).
++4. Pulsar **Continuar al pago** y comprobar que la URL de checkout sigue usando ese mismo `purchase.pk`; aprobar el reintento antes del vencimiento y verificar un pago aprobado y un tiquete por pasajero.
++5. Probar aparte una cancelación y un vencimiento: el enlace anterior no debe confirmar pago y las sillas liberadas deben poder reservarse por otro cliente.
++
++El código y las pruebas locales de Rol R comprueban el enlace con el mismo ID y la gestión de pendientes/cancelación. La secuencia conjunta anterior queda **pendiente de ejecución con la implementación de Aura del PR #14**; no se declara aprobada hasta anotar los commits probados y el resultado de cada paso.
+diff --git a/apps/accounts/forms.py b/apps/accounts/forms.py
+index 66901b3..256e5ca 100644
+--- a/apps/accounts/forms.py
++++ b/apps/accounts/forms.py
+@@ -6,6 +6,8 @@ from django.contrib.auth.password_validation import (
+ )
+ from django.utils.translation import gettext_lazy as _
+ 
++from apps.core.validators import PASSPORT_DOCUMENT_TYPE, validate_document_for_type
++
+ from .models import User
+ 
+ 
+@@ -30,15 +32,32 @@ class RegistrationForm(forms.ModelForm):
+ 
+         model = User
+         fields = ["name", "email", "document_type", "document", "phone"]
+-        widgets = {
+-            "document": forms.TextInput(
+-                attrs={
++        widgets = {"document": forms.TextInput()}
++
++    def __init__(self, *args, **kwargs):
++        """Ajusta la sugerencia del navegador al tipo actualmente seleccionado."""
++        super().__init__(*args, **kwargs)
++        document_type = self.data.get("document_type") or self.initial.get("document_type")
++        attrs = self.fields["document"].widget.attrs
++        if document_type != PASSPORT_DOCUMENT_TYPE:
++            attrs.update(
++                {
+                     "inputmode": "numeric",
+                     "pattern": "[0-9]+",
+                     "title": _("Ingresa únicamente caracteres numéricos."),
+                 }
+             )
+-        }
++
++    def clean_document(self):
++        """Rechaza formatos incompatibles antes de enviar el registro al servicio."""
++        value = self.cleaned_data["document"]
++        document_type = self.cleaned_data.get("document_type")
++        if document_type:
++            try:
++                validate_document_for_type(document_type, value)
++            except forms.ValidationError as error:
++                raise forms.ValidationError(error.messages) from None
++        return value
+ 
+     def clean_confirmation(self) -> str:
+         """Evita crear una cuenta con una contraseña escrita por error."""
+diff --git a/apps/accounts/migrations/0002_alter_user_document.py b/apps/accounts/migrations/0002_alter_user_document.py
+index 0c175c0..9b34ca3 100644
+--- a/apps/accounts/migrations/0002_alter_user_document.py
++++ b/apps/accounts/migrations/0002_alter_user_document.py
+@@ -10,13 +10,22 @@ class Migration(migrations.Migration):
+     """Aplica la validación numérica al documento de cuenta."""
+ 
+     dependencies = [
+-        ('accounts', '0001_initial'),
++        ("accounts", "0001_initial"),
+     ]
+ 
+     operations = [
+         migrations.AlterField(
+-            model_name='user',
+-            name='document',
+-            field=models.CharField(max_length=32, validators=[django.core.validators.RegexValidator(message='El número de documento debe contener únicamente caracteres numéricos.', regex='\\A[0-9]+\\Z')], verbose_name='número de documento'),
++            model_name="user",
++            name="document",
++            field=models.CharField(
++                max_length=32,
++                validators=[
++                    django.core.validators.RegexValidator(
++                        message="El número de documento debe contener únicamente caracteres numéricos.",
++                        regex="\\A[0-9]+\\Z",
++                    )
++                ],
++                verbose_name="número de documento",
++            ),
+         ),
+     ]
+diff --git a/apps/accounts/models.py b/apps/accounts/models.py
+index e311abc..ac00154 100644
+--- a/apps/accounts/models.py
++++ b/apps/accounts/models.py
+@@ -1,11 +1,12 @@
+ """Identidad del comprador y permisos administrativos."""
+ 
+ from django.contrib.auth.models import AbstractUser, BaseUserManager
++from django.core.exceptions import ValidationError
+ from django.db import models
+ from django.db.models.functions import Lower
+ from django.utils.translation import gettext_lazy as _
+ 
+-from apps.core.validators import numeric_document_validator
++from apps.core.validators import validate_document_for_type
+ 
+ 
+ class DocumentType(models.TextChoices):
+@@ -50,9 +51,7 @@ class User(AbstractUser):
+     email = models.EmailField(_("correo"), unique=True)
+     name = models.CharField(_("nombre completo"), max_length=150)
+     document_type = models.CharField(_("tipo de documento"), max_length=16, choices=DocumentType)
+-    document = models.CharField(
+-        _("número de documento"), max_length=32, validators=[numeric_document_validator]
+-    )
++    document = models.CharField(_("número de documento"), max_length=32)
+     phone = models.CharField(_("teléfono"), max_length=32)
+     USERNAME_FIELD = "email"
+     REQUIRED_FIELDS = ["name", "document_type", "document", "phone"]
+@@ -63,6 +62,15 @@ class User(AbstractUser):
+ 
+         constraints = [models.UniqueConstraint(Lower("email"), name="accounts_email_lower_unique")]
+ 
++    def clean(self) -> None:
++        """Valida la identidad conservando el documento como texto."""
++        super().clean()
++        if self.document and self.document_type:
++            try:
++                validate_document_for_type(self.document_type, self.document)
++            except ValidationError as error:
++                raise ValidationError({"document": error.messages}) from None
++
+     def get_full_name(self) -> str:
+         """Devuelve el nombre registrado para la cuenta."""
+         return self.name
+diff --git a/apps/accounts/static/accounts/auth.js b/apps/accounts/static/accounts/auth.js
+index 38639b3..3edc633 100644
+--- a/apps/accounts/static/accounts/auth.js
++++ b/apps/accounts/static/accounts/auth.js
+@@ -17,15 +17,26 @@ document.querySelectorAll('.auth-input input[type="password"]').forEach((input)
+     wrapper.append(button);
+ });
+ 
+-document.querySelectorAll('input[name="document"][pattern="[0-9]+"]').forEach((input) => {
+-    const checkDigits = () => {
+-        const value = input.value;
+-        input.setCustomValidity(
+-            value && !/^\d+$/.test(value)
+-                ? 'El número de documento debe contener únicamente caracteres numéricos.'
+-                : ''
++const documentType = document.querySelector('select[name="document_type"]');
++const documentNumber = document.querySelector('input[name="document"]');
++if (documentType && documentNumber) {
++    const updateDocumentRule = () => {
++        const numeric = documentType.value !== 'PASSPORT';
++        if (numeric) {
++            documentNumber.setAttribute('inputmode', 'numeric');
++            documentNumber.setAttribute('pattern', '[0-9]+');
++            documentNumber.setAttribute('title', 'Ingresa únicamente caracteres numéricos.');
++        } else {
++            documentNumber.removeAttribute('inputmode');
++            documentNumber.removeAttribute('pattern');
++            documentNumber.removeAttribute('title');
++        }
++        const invalid = numeric && documentNumber.value && !/^[0-9]+$/.test(documentNumber.value);
++        documentNumber.setCustomValidity(
++            invalid ? 'El número de documento debe contener únicamente caracteres numéricos.' : ''
+         );
+     };
+-    input.addEventListener('input', checkDigits);
+-    checkDigits();
+-});
++    documentType.addEventListener('change', updateDocumentRule);
++    documentNumber.addEventListener('input', updateDocumentRule);
++    updateDocumentRule();
++}
+diff --git a/apps/accounts/tests/test_access.py b/apps/accounts/tests/test_access.py
+index b501e03..25e86da 100644
+--- a/apps/accounts/tests/test_access.py
++++ b/apps/accounts/tests/test_access.py
+@@ -6,8 +6,10 @@ import pytest
+ from django.contrib.auth.tokens import default_token_generator
+ from django.core import mail
+ from django.core.cache import cache
++from django.core.exceptions import ValidationError
+ from django.urls import reverse
+ 
++from apps.accounts.forms import RegistrationForm
+ from apps.accounts.models import User
+ from apps.accounts.services import register_customer
+ 
+@@ -131,3 +133,44 @@ def test_signup_document_requires_digits(client):
+     response = client.post(reverse("accounts:signup"), bad)
+     assert response.status_code == 200
+     assert not User.objects.exists()
++
++
++def test_signup_passport_accepts_alphanumeric_and_keeps_document_as_text(client):
++    """Registra pasaportes alfanuméricos y conserva los ceros de documentos numéricos."""
++    passport = {
++        **PROFILE,
++        "email": "pasaporte@example.com",
++        "document_type": "PASSPORT",
++        "document": "AB123456",
++        "password": PASSWORD,
++        "confirmation": PASSWORD,
++    }
++    bound_form = RegistrationForm(data={**passport, "confirmation": "no-coincide"})
++    assert "pattern" not in bound_form.fields["document"].widget.attrs
++    assert "inputmode" not in bound_form.fields["document"].widget.attrs
++    response = client.post(reverse("accounts:signup"), passport)
++    assert response.status_code == 302
++    account = User.objects.get(email=passport["email"])
++    assert account.document_type == "PASSPORT"
++    assert account.document == "AB123456"
++
++    zero_padded = register_customer(
++        email="ceros@example.com",
++        password=PASSWORD,
++        name="Cliente Ceros",
++        document_type="CITIZEN_ID",
++        document="00123456",
++        phone="3000000000",
++    )
++    zero_padded.refresh_from_db()
++    assert zero_padded.document == "00123456"
++
++    with pytest.raises(ValidationError):
++        register_customer(
++            email="letras@example.com",
++            password=PASSWORD,
++            name="Cliente Inválido",
++            document_type="CITIZEN_ID",
++            document="AB123456",
++            phone="3000000000",
++        )
+diff --git a/apps/bookings/api/urls.py b/apps/bookings/api/urls.py
+index 0f24204..d0f0ef4 100644
+--- a/apps/bookings/api/urls.py
++++ b/apps/bookings/api/urls.py
+@@ -9,7 +9,7 @@ from rest_framework.decorators import api_view
+ from rest_framework.response import Response
+ 
+ from apps.accounts.models import DocumentType
+-from apps.core.validators import numeric_document_validator
++from apps.core.validators import validate_document_for_type
+ from apps.routes.models import Trip
+ from apps.routes.selectors import upcoming_trips
+ 
+@@ -23,7 +23,15 @@ class PassengerInput(serializers.Serializer):
+     number = serializers.IntegerField(min_value=1)
+     name = serializers.CharField(max_length=150)
+     document_type = serializers.ChoiceField(choices=DocumentType.choices)
+-    document = serializers.CharField(max_length=32, validators=[numeric_document_validator])
++    document = serializers.CharField(max_length=32)
++
++    def validate(self, attrs):
++        """Aplica al documento la regla del tipo declarado en el mismo objeto."""
++        try:
++            validate_document_for_type(attrs["document_type"], attrs["document"])
++        except ValidationError as error:
++            raise serializers.ValidationError({"document": error.messages}) from None
++        return attrs
+ 
+ 
+ class PurchaseInput(serializers.Serializer):
+diff --git a/apps/bookings/forms.py b/apps/bookings/forms.py
+index 39466e5..3d77b7d 100644
+--- a/apps/bookings/forms.py
++++ b/apps/bookings/forms.py
+@@ -4,7 +4,7 @@ from django import forms
+ from django.utils.translation import gettext_lazy as _
+ 
+ from apps.accounts.models import DocumentType
+-from apps.core.validators import numeric_document_validator
++from apps.core.validators import PASSPORT_DOCUMENT_TYPE, validate_document_for_type
+ 
+ 
+ class PassengerForm(forms.Form):
+@@ -15,12 +15,31 @@ class PassengerForm(forms.Form):
+     document = forms.CharField(
+         label=_("Número de documento"),
+         max_length=32,
+-        validators=[numeric_document_validator],
+-        widget=forms.TextInput(
+-            attrs={
+-                "inputmode": "numeric",
+-                "pattern": "[0-9]+",
+-                "title": _("Ingresa únicamente caracteres numéricos."),
+-            }
+-        ),
++        widget=forms.TextInput(),
+     )
++
++    def __init__(self, *args, **kwargs):
++        """Muestra restricción numérica solo para los tipos que la requieren."""
++        super().__init__(*args, **kwargs)
++        document_type = self.data.get(self.add_prefix("document_type")) or self.initial.get(
++            "document_type"
++        )
++        if document_type != PASSPORT_DOCUMENT_TYPE:
++            self.fields["document"].widget.attrs.update(
++                {
++                    "inputmode": "numeric",
++                    "pattern": "[0-9]+",
++                    "title": _("Ingresa únicamente caracteres numéricos."),
++                }
++            )
++
++    def clean_document(self):
++        """Valida el documento de acuerdo con el tipo enviado para el pasajero."""
++        value = self.cleaned_data["document"]
++        document_type = self.cleaned_data.get("document_type")
++        if document_type:
++            try:
++                validate_document_for_type(document_type, value)
++            except forms.ValidationError as error:
++                raise forms.ValidationError(error.messages) from None
++        return value
+diff --git a/apps/bookings/migrations/0003_alter_passenger_document_alter_purchase_status.py b/apps/bookings/migrations/0003_alter_passenger_document_alter_purchase_status.py
+index 9d860a4..04c1bc9 100644
+--- a/apps/bookings/migrations/0003_alter_passenger_document_alter_purchase_status.py
++++ b/apps/bookings/migrations/0003_alter_passenger_document_alter_purchase_status.py
+@@ -10,18 +10,38 @@ class Migration(migrations.Migration):
+     """Actualiza el modelo de reservas y pasajeros."""
+ 
+     dependencies = [
+-        ('bookings', '0002_alter_purchase_status'),
++        ("bookings", "0002_alter_purchase_status"),
+     ]
+ 
+     operations = [
+         migrations.AlterField(
+-            model_name='passenger',
+-            name='document',
+-            field=models.CharField(max_length=32, validators=[django.core.validators.RegexValidator(message='El número de documento debe contener únicamente caracteres numéricos.', regex='\\A[0-9]+\\Z')], verbose_name='número de documento'),
++            model_name="passenger",
++            name="document",
++            field=models.CharField(
++                max_length=32,
++                validators=[
++                    django.core.validators.RegexValidator(
++                        message="El número de documento debe contener únicamente caracteres numéricos.",
++                        regex="\\A[0-9]+\\Z",
++                    )
++                ],
++                verbose_name="número de documento",
++            ),
+         ),
+         migrations.AlterField(
+-            model_name='purchase',
+-            name='status',
+-            field=models.CharField(choices=[('PENDING', 'Pendiente de pago'), ('EXPIRED', 'Vencida'), ('CANCELLED', 'Cancelada'), ('REJECTED', 'Pago rechazado'), ('CONFIRMED', 'Confirmada')], default='PENDING', max_length=12, verbose_name='estado'),
++            model_name="purchase",
++            name="status",
++            field=models.CharField(
++                choices=[
++                    ("PENDING", "Pendiente de pago"),
++                    ("EXPIRED", "Vencida"),
++                    ("CANCELLED", "Cancelada"),
++                    ("REJECTED", "Pago rechazado"),
++                    ("CONFIRMED", "Confirmada"),
++                ],
++                default="PENDING",
++                max_length=12,
++                verbose_name="estado",
++            ),
+         ),
+     ]
+diff --git a/apps/bookings/models.py b/apps/bookings/models.py
+index 650df74..b837633 100644
+--- a/apps/bookings/models.py
++++ b/apps/bookings/models.py
+@@ -1,12 +1,13 @@
+ """Datos del titular, los pasajeros y las sillas retenidas por viaje."""
+ 
+ from django.conf import settings
++from django.core.exceptions import ValidationError
+ from django.db import models
+ from django.db.models import Q
+ from django.utils.translation import gettext_lazy as _
+ 
+ from apps.accounts.models import DocumentType
+-from apps.core.validators import numeric_document_validator
++from apps.core.validators import validate_document_for_type
+ from apps.routes.models import Trip
+ 
+ 
+@@ -48,9 +49,16 @@ class Passenger(models.Model):
+ 
+     name = models.CharField(_("nombre completo"), max_length=150)
+     document_type = models.CharField(_("tipo de documento"), max_length=16, choices=DocumentType)
+-    document = models.CharField(
+-        _("número de documento"), max_length=32, validators=[numeric_document_validator]
+-    )
++    document = models.CharField(_("número de documento"), max_length=32)
++
++    def clean(self) -> None:
++        """Valida el documento según el tipo y conserva ceros iniciales."""
++        super().clean()
++        if self.document and self.document_type:
++            try:
++                validate_document_for_type(self.document_type, self.document)
++            except ValidationError as error:
++                raise ValidationError({"document": error.messages}) from None
+ 
+ 
+ class SeatReservation(models.Model):
+diff --git a/apps/bookings/static/bookings/passengers.js b/apps/bookings/static/bookings/passengers.js
+index fbb672d..d0b5085 100644
+--- a/apps/bookings/static/bookings/passengers.js
++++ b/apps/bookings/static/bookings/passengers.js
+@@ -11,6 +11,25 @@
+     const fields = (card) => Array.from(card.querySelectorAll(
+         '.passenger-fields input, .passenger-fields select'
+     ));
++    function updateDocumentRule(card) {
++        const type = card.querySelector('[name$="-document_type"]');
++        const document = card.querySelector('[name$="-document"]');
++        if (!type || !document) return;
++        const numeric = type.value !== "PASSPORT";
++        if (numeric) {
++            document.setAttribute("inputmode", "numeric");
++            document.setAttribute("pattern", "[0-9]+");
++            document.setAttribute("title", "Ingresa únicamente caracteres numéricos.");
++        } else {
++            document.removeAttribute("inputmode");
++            document.removeAttribute("pattern");
++            document.removeAttribute("title");
++        }
++        const invalid = numeric && document.value && !/^[0-9]+$/.test(document.value);
++        document.setCustomValidity(
++            invalid ? "El número de documento debe contener únicamente caracteres numéricos." : ""
++        );
++    }
+     const complete = (card) => fields(card).every((field) =>
+         field.value.trim() !== "" && field.validity.valid
+     );
+@@ -35,6 +54,11 @@
+ 
+     const firstError = cards.find((card) => card.querySelector(".errorlist"));
+     cards.forEach((card, index) => {
++        updateDocumentRule(card);
++        card.querySelector('[name$="-document_type"]')?.addEventListener("change", () => {
++            updateDocumentRule(card);
++            updateProgress();
++        });
+         card.open = firstError ? card === firstError || !!card.querySelector(".errorlist") : index === 0;
+         const fill = card.querySelector(".passenger-fill");
+         if (fill) {
+@@ -73,12 +97,7 @@
+     }, true);
+     form.addEventListener("input", (event) => {
+         if (event.target.matches('[name$="-document"]')) {
+-            const value = event.target.value;
+-            event.target.setCustomValidity(
+-                value && !/^\d+$/.test(value)
+-                    ? "El número de documento debe contener únicamente caracteres numéricos."
+-                    : ""
+-            );
++            updateDocumentRule(event.target.closest("[data-passenger]"));
+         }
+         updateProgress();
+     });
+diff --git a/apps/bookings/tests/conftest.py b/apps/bookings/tests/conftest.py
+index 48b6163..6210c6f 100644
+--- a/apps/bookings/tests/conftest.py
++++ b/apps/bookings/tests/conftest.py
+@@ -32,7 +32,14 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
+             rows.append((report.nodeid, "fallido"))
+     for report in terminalreporter.stats.get("skipped", []):
+         rows.append((report.nodeid, "omitido"))
+-    relevant = [row for row in rows if any(f"::{marker}" in row[0] or f"/{marker}" in row[0] or f"test_{marker}" in row[0] for marker in wanted)]
++    relevant = [
++        row
++        for row in rows
++        if any(
++            f"::{marker}" in row[0] or f"/{marker}" in row[0] or f"test_{marker}" in row[0]
++            for marker in wanted
++        )
++    ]
+     if not relevant:
+         relevant = rows
+     terminalreporter.write_sep("=", "Matriz R1–R4 compra y reservas")
+diff --git a/apps/bookings/tests/test_r4_interface.py b/apps/bookings/tests/test_r4_interface.py
+index 9619e44..0afde95 100644
+--- a/apps/bookings/tests/test_r4_interface.py
++++ b/apps/bookings/tests/test_r4_interface.py
+@@ -22,6 +22,7 @@ MOBILE_UA = (
+     "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+ )
+ 
++
+ def _client(user_agent):
+     """Construye un cliente HTTP con el agente de usuario del dispositivo."""
+     return Client(HTTP_USER_AGENT=user_agent)
+@@ -84,7 +85,9 @@ def test_r4_counter_script_and_responsive_assets():
+     assert "seatCount.textContent" in seats_js
+     assert "price * count" in seats_js
+     home_css = (base / "apps/routes/static/routes/home.css").read_text(encoding="utf-8")
+-    picker_css = (base / "apps/bookings/static/bookings/seat-picker.css").read_text(encoding="utf-8")
++    picker_css = (base / "apps/bookings/static/bookings/seat-picker.css").read_text(
++        encoding="utf-8"
++    )
+     assert "@media (max-width: 560px)" in home_css
+     assert "@media (max-width: 800px)" in picker_css
+     assert ".booking-columns" in picker_css
+diff --git a/apps/bookings/tests/test_reservations.py b/apps/bookings/tests/test_reservations.py
+index 113bba1..907e039 100644
+--- a/apps/bookings/tests/test_reservations.py
++++ b/apps/bookings/tests/test_reservations.py
+@@ -12,7 +12,8 @@ from django.utils import timezone
+ from apps.accounts.models import User
+ from apps.routes.models import Bus, Driver, Route, Trip
+ 
+-from ..models import Purchase, SeatReservation
++from ..forms import PassengerForm
++from ..models import Passenger, Purchase, SeatReservation
+ from ..services import SeatConflict, reserve
+ 
+ pytestmark = pytest.mark.django_db
+@@ -68,9 +69,7 @@ def test_flow(client, owner, trip):
+     response = client.post(url, {"seat": ["5"]})
+ 
+     assert response.status_code == 200
+-    assert "bookings/passengers.html" in [
+-        template.name for template in response.templates
+-    ]
++    assert "bookings/passengers.html" in [template.name for template in response.templates]
+     assert 'name="seat-5-name"' in response.content.decode()
+     response = client.post(
+         url,
+@@ -209,3 +208,75 @@ def test_passenger_document_requires_digits(client, owner, trip):
+     )
+     assert invalid_api.status_code == 400
+     assert not Purchase.objects.exists()
++
++
++def test_passenger_passport_and_text_document_preservation(client, owner, trip):
++    """Acepta el pasaporte alfanumérico y conserva documentos numéricos como texto."""
++    client.force_login(owner)
++
++    web_form = PassengerForm(
++        {
++            "seat-4-name": "Ana Pasajera",
++            "seat-4-document_type": "PASSPORT",
++            "seat-4-document": "AB123456",
++        },
++        prefix="seat-4",
++    )
++    assert web_form.is_valid()
++    assert "pattern" not in web_form.fields["document"].widget.attrs
++    web_response = client.post(
++        f"/bookings/trips/{trip.pk}/seats/",
++        {
++            "step": "reserve",
++            "seat": ["4"],
++            "seat-4-name": "Ana Pasajera",
++            "seat-4-document_type": "PASSPORT",
++            "seat-4-document": "AB123456",
++        },
++    )
++    assert web_response.status_code == 302
++    assert Passenger.objects.get(document_type="PASSPORT").document == "AB123456"
++
++    def api_purchase(number, document_type, document):
++        return client.post(
++            "/api/v1/purchases/",
++            {
++                "trip": trip.pk,
++                "passengers": [
++                    {
++                        "number": number,
++                        "name": "Ana Pasajera",
++                        "document_type": document_type,
++                        "document": document,
++                    }
++                ],
++            },
++            content_type="application/json",
++        )
++
++    passport_response = api_purchase(5, "PASSPORT", "CD654321")
++    assert passport_response.status_code == 201
++    assert Passenger.objects.get(document="CD654321").document == "CD654321"
++
++    zero_padded_response = api_purchase(6, "CITIZEN_ID", "00123456")
++    assert zero_padded_response.status_code == 201
++    assert Passenger.objects.get(document="00123456").document == "00123456"
++
++    rejected = api_purchase(7, "CITIZEN_ID", "AB123456")
++    assert rejected.status_code == 400
++    assert Purchase.objects.count() == 3
++
++    # La validación de dominio protege el servicio aunque se omita el formulario/API.
++    with pytest.raises(ValidationError):
++        reserve(
++            owner,
++            trip.pk,
++            [
++                {
++                    "number": 7,
++                    "name": "Cliente directo",
++                    "document_type": "CITIZEN_ID",
++                    "document": "AB123456",
++                }
++            ],
++        )
+diff --git a/apps/bookings/views.py b/apps/bookings/views.py
+index a76bdc7..15c9a1f 100644
+--- a/apps/bookings/views.py
++++ b/apps/bookings/views.py
+@@ -96,7 +96,8 @@ def cancel_view(request, pk):
+     else:
+         messages.success(
+             request,
+-            _("Reserva #%(pk)s cancelada. Las sillas quedaron disponibles nuevamente.") % {"pk": pk},
++            _("Reserva #%(pk)s cancelada. Las sillas quedaron disponibles nuevamente.")
++            % {"pk": pk},
+         )
+     next_url = request.POST.get("next", "")
+     if next_url and url_has_allowed_host_and_scheme(
+diff --git a/apps/core/validators.py b/apps/core/validators.py
+index dade48f..ef06735 100644
+--- a/apps/core/validators.py
++++ b/apps/core/validators.py
+@@ -1,9 +1,29 @@
+ """Validadores compartidos de identidad y formato."""
+ 
++import re
++
++from django.core.exceptions import ValidationError
+ from django.core.validators import RegexValidator
+ from django.utils.translation import gettext_lazy as _
+ 
++NUMERIC_DOCUMENT_TYPES = frozenset({"CITIZEN_ID", "FOREIGN_ID", "ID_CARD"})
++PASSPORT_DOCUMENT_TYPE = "PASSPORT"
++
+ numeric_document_validator = RegexValidator(
+     regex=r"\A[0-9]+\Z",
+     message=_("El número de documento debe contener únicamente caracteres numéricos."),
+ )
++
++
++def validate_document_for_type(document_type: str, value: str) -> None:
++    """Valida un documento de texto según el tipo de identificación elegido.
++
++    Los números de cédula y la tarjeta de identidad admiten solo dígitos ASCII;
++    el pasaporte admite letras y dígitos ASCII, por ejemplo ``AB123456``.
++    """
++    if document_type in NUMERIC_DOCUMENT_TYPES:
++        numeric_document_validator(value)
++    elif document_type == PASSPORT_DOCUMENT_TYPE and not re.fullmatch(r"[A-Za-z0-9]+", value or ""):
++        raise ValidationError(
++            _("El pasaporte debe contener únicamente letras y números, sin espacios.")
++        )
+diff --git a/apps/payments/migrations/0002_alter_payment_purchase_and_more.py b/apps/payments/migrations/0002_alter_payment_purchase_and_more.py
+deleted file mode 100644
+index 03c3b73..0000000
+--- a/apps/payments/migrations/0002_alter_payment_purchase_and_more.py
++++ /dev/null
+@@ -1,27 +0,0 @@
+-"""Permite reintentos de pago conservando un único comprobante aprobado por compra."""
+-
+-# Generated by Django 5.2.20 on 2026-12-06 18:46
+-
+-import django.db.models.deletion
+-from django.db import migrations, models
+-
+-
+-class Migration(migrations.Migration):
+-    """Permite múltiples intentos y restringe a un único pago aprobado."""
+-
+-    dependencies = [
+-        ('bookings', '0003_alter_passenger_document_alter_purchase_status'),
+-        ('payments', '0001_initial'),
+-    ]
+-
+-    operations = [
+-        migrations.AlterField(
+-            model_name='payment',
+-            name='purchase',
+-            field=models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='payments', to='bookings.purchase', verbose_name='compra'),
+-        ),
+-        migrations.AddConstraint(
+-            model_name='payment',
+-            constraint=models.UniqueConstraint(condition=models.Q(('approved', True)), fields=('purchase',), name='payments_single_approved_payment'),
+-        ),
+-    ]
+diff --git a/apps/payments/models.py b/apps/payments/models.py
+index 6fcf6d4..9402238 100644
+--- a/apps/payments/models.py
++++ b/apps/payments/models.py
+@@ -1,7 +1,6 @@
+ """Comprobantes únicos para el pago y las devoluciones de una compra."""
+ 
+ from django.db import models
+-from django.db.models import Q
+ from django.utils.translation import gettext_lazy as _
+ 
+ from apps.bookings.models import Purchase, SeatReservation
+@@ -15,28 +14,15 @@ class PaymentMethod(models.TextChoices):
+ 
+ 
+ class Payment(models.Model):
+-    """Registra el resultado de cada intento de pago de la compra."""
++    """Registra el resultado definitivo del intento de pago de la compra."""
+ 
+-    purchase = models.ForeignKey(
+-        Purchase, related_name="payments", on_delete=models.PROTECT, verbose_name=_("compra")
+-    )
++    purchase = models.OneToOneField(Purchase, on_delete=models.PROTECT, verbose_name=_("compra"))
+     method = models.CharField(_("medio de pago"), max_length=8, choices=PaymentMethod)
+     amount = models.DecimalField(_("monto"), max_digits=13, decimal_places=2)
+     reference = models.CharField(_("referencia"), max_length=80, unique=True)
+     approved = models.BooleanField(_("aprobado"))
+     created_at = models.DateTimeField(_("fecha de pago"), auto_now_add=True)
+ 
+-    class Meta:
+-        """Garantiza un único pago aprobado por reserva incluso ante reintentos."""
+-
+-        constraints = [
+-            models.UniqueConstraint(
+-                fields=["purchase"],
+-                condition=Q(approved=True),
+-                name="payments_single_approved_payment",
+-            )
+-        ]
+-
+ 
+ class Ticket(models.Model):
+     """Tiquete individual emitido contra una reserva pagada."""
+diff --git a/apps/payments/services.py b/apps/payments/services.py
+index 46715ac..c95f433 100644
+--- a/apps/payments/services.py
++++ b/apps/payments/services.py
+@@ -55,11 +55,9 @@ def pay(owner, purchase_id: int, method: str, gateway: PaymentGateway | None = N
+         trip = Trip.objects.select_for_update().get(pk=original.trip_id)
+         expire_locked(trip, timezone.now())
+         purchase = Purchase.objects.select_for_update().get(pk=original.pk)
+-        existing = Payment.objects.filter(purchase=purchase, approved=True).first()
++        existing = Payment.objects.filter(purchase=purchase).first()
+         if existing:
+             return existing
+-        if purchase.status == PurchaseStatus.CANCELLED:
+-            raise PaymentError(_("Esta reserva fue cancelada y ya no se puede pagar."))
+         if purchase.status != PurchaseStatus.EXPIRED:
+             try:
+                 return charge_locked(purchase, trip, method, gateway or FakePaymentGateway())
+@@ -80,13 +78,10 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
+         or any(seat.status != SeatStatus.HELD for seat in seats)
+     ):
+         raise PaymentError(_("No se puede pagar esta reserva."))
+-    if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
+-        raise ReservationExpired(_("El plazo terminó antes de confirmar el pago."))
+-    attempt = Payment.objects.filter(purchase=purchase).count() + 1
+-    ref = f"purchase-{purchase.pk}" if attempt == 1 else f"purchase-{purchase.pk}-{attempt}"
++    ref = f"purchase-{purchase.pk}"
+     approved = gateway.authorize(ref, purchase.total, method)
+     if purchase.expires_at <= timezone.now() or trip.departure <= timezone.now():
+-        if approved and not gateway.refund(f"timeout-{ref}", ref, purchase.total):
++        if approved and not gateway.refund(f"timeout-{purchase.pk}", ref, purchase.total):
+             raise PaymentError(_("La reversión del pago está pendiente de revisión."))
+         raise ReservationExpired(_("El plazo terminó antes de confirmar el pago."))
+     payment = Payment.objects.create(
+@@ -94,9 +89,9 @@ def charge_locked(purchase: Purchase, trip: Trip, method: str, gateway: PaymentG
+     )
+     if approved:
+         Ticket.objects.bulk_create([Ticket(reservation=seat) for seat in seats])
+-        purchase.seats.update(status=SeatStatus.SOLD)
+-        purchase.status = PurchaseStatus.CONFIRMED
+-        purchase.save(update_fields=["status"])
++    purchase.seats.update(status=SeatStatus.SOLD if approved else SeatStatus.RELEASED)
++    purchase.status = PurchaseStatus.CONFIRMED if approved else PurchaseStatus.REJECTED
++    purchase.save(update_fields=["status"])
+     logger.info(
+         "payment.processed",
+         extra={"event": "payment.processed", "reference": ref, "approved": approved},
+diff --git a/apps/payments/templates/payments/checkout.html b/apps/payments/templates/payments/checkout.html
+index 1cc95e7..0c394f0 100644
+--- a/apps/payments/templates/payments/checkout.html
++++ b/apps/payments/templates/payments/checkout.html
+@@ -6,10 +6,7 @@
+ <link rel="stylesheet" href="{% static 'bookings/checkout.css' %}?v=3">
+ {% endblock %}
+ {% block booking_content %}
+-<div class="booking-nav-links" style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;">
+-    <a class="booking-back" style="margin-bottom:0;" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
+-    <a class="booking-back" style="margin-bottom:0;" href="{% url 'booking-pending-list' %}">Mis reservas pendientes</a>
+-</div>
++<a class="booking-back" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
+ <nav class="booking-progress" aria-label="Progreso de compra"><span class="done">1. Viaje</span><span class="done">2. Sillas</span><span class="done">3. Pasajeros</span><span aria-current="step">4. Pago</span></nav>
+ <div class="booking-heading"><span class="eyebrow green">UN ÚLTIMO PASO PARA TU AVENTURA</span><h1>Completa tu compra</h1><p class="muted">Selecciona tu medio de pago y confirma tu viaje.</p></div>
+ {% if form.non_field_errors %}<div class="booking-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+@@ -41,8 +38,7 @@
+ {% endif %}
+ </section>
+ <aside class="booking-panel booking-summary checkout-summary"><span class="eyebrow green">RESUMEN DE COMPRA</span><h2>Tu próximo viaje</h2><p class="summary-route">{{ purchase.trip.route }}</p>
+-<p class="muted" style="margin:6px 0 0;font-size:.86rem;">Fecha: <strong>{{ purchase.trip.departure|date:'d/m/Y' }}</strong></p>
+-<div class="booking-times checkout-times"><div><small>Salida</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div><span aria-hidden="true">→</span><div><small>Llegada{% if purchase.trip.arrival|date:'d/m/Y' != purchase.trip.departure|date:'d/m/Y' %} · {{ purchase.trip.arrival|date:'d/m/Y' }}{% endif %}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div></div>
++<div class="booking-times checkout-times"><div><small>Salida · {{ purchase.trip.departure|date:'d/m/Y' }}</small><strong>{{ purchase.trip.departure|date:'H:i' }}</strong></div><span aria-hidden="true">→</span><div><small>Llegada · {{ purchase.trip.arrival|date:'d/m/Y' }}</small><strong>{{ purchase.trip.arrival|date:'H:i' }}</strong></div></div>
+ <div class="summary-line"><span>Reserva</span><strong>#{{ purchase.pk }}</strong></div><div class="summary-line"><span>Pasajeros</span><strong>{{ purchase.seats.count }}</strong></div>
+ <ul class="checkout-passengers">{% for seat in purchase.seats.all %}<li><span>{{ seat.passenger.name }}</span><span class="chosen-chip">Silla {{ seat.number }}</span></li>{% endfor %}</ul>
+ <div class="booking-total"><span>{% if purchase.status == 'PENDING' %}Total a pagar{% else %}Total de la reserva{% endif %}</span><strong>${{ purchase.total|floatformat:'-2g' }} COP</strong></div>
+diff --git a/apps/payments/tests/test_checkout.py b/apps/payments/tests/test_checkout.py
+index 936906d..1654243 100644
+--- a/apps/payments/tests/test_checkout.py
++++ b/apps/payments/tests/test_checkout.py
+@@ -11,8 +11,8 @@ from django.db import close_old_connections, connection, connections
+ from django.utils import timezone
+ 
+ from apps.accounts.models import User
+-from apps.bookings.models import PurchaseStatus, SeatStatus
+-from apps.bookings.services import SeatConflict, cancel_reservation, reserve
++from apps.bookings.models import SeatStatus
++from apps.bookings.services import reserve
+ from apps.payments.models import Payment, Refund, Ticket
+ from apps.payments.services import PaymentError, cancel, pay, refund_quote
+ from apps.routes.models import Bus, Driver, Route, Trip
+@@ -67,130 +67,17 @@ def test_web_flow(client, purchase):
+ 
+ 
+ def test_rejection(client, purchase, settings):
+-    """El rechazo mantiene pendiente la reserva para reintentar antes de vencer."""
++    """El rechazo libera el grupo completo y conserva un único intento."""
+     settings.FAKE_REJECT_METHODS = ["CARD"]
+-    original_expiry = purchase.expires_at
+     client.force_login(purchase.owner)
+-    assert (
+-        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "CARD"}).status_code
+-        == 402
+-    )
+-    purchase.refresh_from_db()
+-    assert purchase.status == PurchaseStatus.PENDING
+-    assert purchase.expires_at == original_expiry
+-    assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
+-    assert not Ticket.objects.exists()
+-
+-    other = User.objects.create_user("otra_compradora@example.com")
+-    with pytest.raises(SeatConflict):
+-        reserve(
+-            other,
+-            purchase.trip_id,
+-            [{"number": 5, "name": "Otra", "document_type": "CITIZEN_ID", "document": "999"}],
+-        )
+-
+-    assert (
+-        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+-        == 200
+-    )
+-    purchase.refresh_from_db()
+-    assert purchase.status == PurchaseStatus.CONFIRMED
+-    assert purchase.seats.filter(status=SeatStatus.SOLD).count() == 2
+-    assert Ticket.objects.count() == 2
+-    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+-    # Un segundo intento tras confirmar devuelve el mismo pago sin duplicar tiquetes.
+-    assert (
+-        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+-        == 200
+-    )
+-    assert Ticket.objects.count() == 2
+-    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+-
+-
+-def test_cancelled_and_expired_block_payment(client, purchase):
+-    """Una reserva cancelada o vencida impide pagar y libera las sillas para otro cliente."""
+-    other = User.objects.create_user("nuevo@example.com")
+-    client.force_login(purchase.owner)
+-    cancel_reservation(purchase.owner, purchase.pk)
+-    purchase.refresh_from_db()
+-    assert purchase.status == PurchaseStatus.CANCELLED
+-    assert purchase.seats.filter(status=SeatStatus.RELEASED).count() == 2
+-    assert (
+-        client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "PSE"}).status_code
+-        == 409
+-    )
+-    checkout_page = client.get(f"/payments/purchases/{purchase.pk}/").content.decode()
+-    assert 'id="checkout-submit"' not in checkout_page
+-    new_purchase = reserve(
+-        other,
+-        purchase.trip_id,
+-        [{"number": 5, "name": "Nuevo", "document_type": "CITIZEN_ID", "document": "555"}],
+-    )
+-    assert new_purchase.status == PurchaseStatus.PENDING
+-
+-
+-def test_joint_pending_retry_and_cancel_flow(client, purchase, settings):
+-    """Recorre el flujo completo de rechazo, recuperación en menú, reintento y cancelación."""
+-    settings.FAKE_REJECT_METHODS = ["CARD"]
+-    other = User.objects.create_user("tercero@example.com")
+-    client.force_login(purchase.owner)
+-    original_expiry = purchase.expires_at
+-
+-    # 1-2. Simular rechazo en web: sigue pendiente y las sillas siguen apartadas.
+-    rejected_resp = client.post(f"/payments/purchases/{purchase.pk}/", {"method": "CARD"})
+-    assert rejected_resp.status_code == 200
+-    assert "rechazado" in rejected_resp.content.decode().lower()
+-    purchase.refresh_from_db()
+-    assert purchase.status == PurchaseStatus.PENDING
+-    assert purchase.expires_at == original_expiry
+-
+-    # 3. Salir a Buscar viajes y recuperar desde Mis reservas pendientes en el menú.
+-    home = client.get("/")
+-    assert "/bookings/pending/" in home.content.decode()
+-    pending = client.get("/bookings/pending/")
+-    pending_html = pending.content.decode()
+-    assert f"/payments/purchases/{purchase.pk}/" in pending_html
+-    assert f"/bookings/purchases/{purchase.pk}/cancel/" in pending_html
+-    assert "Continuar al pago" in pending_html
+-    assert "Cancelar reserva" in pending_html
+-
+-    # 4. Completar pago antes del vencimiento: un solo pago aprobado y tiquetes emitidos.
+-    ok_resp = client.post(f"/payments/purchases/{purchase.pk}/", {"method": "PSE"}, follow=True)
+-    assert "Mis tiquetes" in ok_resp.content.decode()
+-    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+-    assert Ticket.objects.count() == 2
+-
+-    # 5. Repetir con dos reservas nuevas: cancelar una y dejar vencer la otra.
+-    p_cancel = reserve(
+-        purchase.owner,
+-        purchase.trip_id,
+-        [{"number": 7, "name": "P7", "document_type": "CITIZEN_ID", "document": "707"}],
+-    )
+-    p_expire = reserve(
+-        purchase.owner,
+-        purchase.trip_id,
+-        [{"number": 8, "name": "P8", "document_type": "CITIZEN_ID", "document": "808"}],
+-    )
+-    client.post(f"/bookings/purchases/{p_cancel.pk}/cancel/")
+-    assert (
+-        client.post(f"/api/v1/purchases/{p_cancel.pk}/payment/", {"method": "PSE"}).status_code
+-        == 409
+-    )
+-    with patch("apps.payments.services.timezone.now", return_value=p_expire.expires_at):
++    for _ in range(2):
+         assert (
+-            client.post(f"/api/v1/purchases/{p_expire.pk}/payment/", {"method": "PSE"}).status_code
+-            == 410
++            client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "CARD"}).status_code
++            == 402
+         )
+-    # Ambas sillas quedan disponibles para otro cliente.
+-    taken = reserve(
+-        other,
+-        purchase.trip_id,
+-        [
+-            {"number": 7, "name": "O7", "document_type": "CITIZEN_ID", "document": "777"},
+-            {"number": 8, "name": "O8", "document_type": "CITIZEN_ID", "document": "888"},
+-        ],
+-    )
+-    assert taken.seats.count() == 2
++    assert not Ticket.objects.exists()
++    assert Payment.objects.count() == 1
++    assert purchase.seats.filter(status="RELEASED").count() == 2
+ 
+ 
+ def test_expired(client, purchase):
+diff --git a/apps/payments/views.py b/apps/payments/views.py
+index d501497..a8a3eab 100644
+--- a/apps/payments/views.py
++++ b/apps/payments/views.py
+@@ -3,7 +3,6 @@
+ from django.contrib.auth.decorators import login_required
+ from django.shortcuts import get_object_or_404, redirect, render
+ from django.utils import timezone
+-from django.utils.translation import gettext_lazy as _
+ from django.views.decorators.http import require_http_methods
+ 
+ from apps.bookings.selectors import own_purchase
+@@ -16,7 +15,7 @@ from .services import PaymentError, cancel, pay, refund_quote
+ @login_required
+ @require_http_methods(["GET", "POST"])
+ def checkout(request, pk):
+-    """Permite al titular pagar o reintentar el cobro mientras la reserva siga vigente."""
++    """Permite al titular pagar o consultar el resultado del intento."""
+     purchase = own_purchase(request.user, pk)
+     form = PayForm(request.POST if request.method == "POST" else None)
+     if form.is_valid():
+@@ -26,16 +25,11 @@ def checkout(request, pk):
+             form.add_error(None, str(error))
+             purchase.refresh_from_db()
+         else:
+-            if payment.approved:
+-                return redirect("payment-tickets")
+-            form.add_error(
+-                None,
+-                _(
+-                    "El pago fue rechazado. Tus sillas siguen apartadas hasta el vencimiento; "
+-                    "puedes reintentar con otro medio de pago."
+-                ),
++            return (
++                redirect("payment-tickets")
++                if payment.approved
++                else redirect("booking-detail", pk=pk)
+             )
+-            purchase.refresh_from_db()
+     return render(request, "payments/checkout.html", {"purchase": purchase, "form": form})
+ 
+ 
+diff --git a/apps/routes/forms.py b/apps/routes/forms.py
+index 0cf7b7a..3b9827f 100644
+--- a/apps/routes/forms.py
++++ b/apps/routes/forms.py
+@@ -1,7 +1,6 @@
+ """Formularios administrativos para rutas, conductores, horarios base y viajes."""
+ 
+ from datetime import datetime
+-from decimal import Decimal
+ 
+ from django import forms
+ from django.core.exceptions import ValidationError
+@@ -29,15 +28,19 @@ def _date_widget() -> forms.DateInput:
+ 
+ 
+ class RouteForm(forms.ModelForm):
+-    """Captura la duración estimada de la ruta en horas."""
+-
+-    duration_hours = forms.DecimalField(
+-        label=_("Duración estimada (horas)"),
+-        min_value=Decimal("0.1"),
+-        max_digits=6,
+-        decimal_places=2,
+-        help_text=_("Ingresa la duración aproximada en horas (por ejemplo: 2 o 2.5 para 2 h 30 min)."),
+-        widget=forms.NumberInput(attrs={"step": "0.25", "min": "0.1", "placeholder": "2.5"}),
++    """Captura horas y minutos enteros para la duración estimada de la ruta."""
++
++    duration_hours = forms.IntegerField(
++        label=_("Horas estimadas"),
++        min_value=0,
++        widget=forms.NumberInput(attrs={"step": "1", "min": "0", "placeholder": "2"}),
++    )
++    duration_minutes_part = forms.IntegerField(
++        label=_("Minutos adicionales"),
++        min_value=0,
++        max_value=59,
++        help_text=_("Ingresa un valor entre 0 y 59; por ejemplo, 2 h y 30 min."),
++        widget=forms.NumberInput(attrs={"step": "1", "min": "0", "max": "59", "placeholder": "30"}),
+     )
+ 
+     class Meta:
+@@ -47,34 +50,38 @@ class RouteForm(forms.ModelForm):
+         fields = ["origin", "destination", "active"]
+ 
+     def __init__(self, *args, **kwargs):
+-        """Inicializa el campo en horas a partir de los minutos persistidos."""
++        """Inicializa las dos partes a partir de los minutos persistidos."""
+         super().__init__(*args, **kwargs)
+         if self.instance and self.instance.pk and self.instance.duration_minutes:
+-            hours = (Decimal(self.instance.duration_minutes) / Decimal(60)).quantize(
+-                Decimal("0.01")
+-            )
+-            normalized = hours.normalize()
+-            self.fields["duration_hours"].initial = (
+-                int(normalized) if normalized == normalized.to_integral_value() else normalized
+-            )
++            hours, minutes = divmod(self.instance.duration_minutes, 60)
++            self.fields["duration_hours"].initial = hours
++            self.fields["duration_minutes_part"].initial = minutes
+ 
+     def clean(self):
+-        """Convierte las horas a minutos y valida que origen y destino difieran."""
++        """Convierte horas y minutos y valida que origen y destino difieran."""
+         cleaned = super().clean()
+         origin = (cleaned.get("origin") or "").strip()
+         destination = (cleaned.get("destination") or "").strip()
+         if origin and destination and origin.casefold() == destination.casefold():
+             self.add_error("destination", _("El origen y el destino deben ser diferentes."))
+         hours = cleaned.get("duration_hours")
+-        if hours is not None:
+-            self.instance.duration_minutes = max(1, int(round(hours * 60)))
++        minutes = cleaned.get("duration_minutes_part")
++        if hours is not None and minutes is not None:
++            total_minutes = hours * 60 + minutes
++            if total_minutes <= 0:
++                self.add_error(
++                    "duration_minutes_part", _("La duración total debe ser mayor que cero.")
++                )
++            else:
++                self.instance.duration_minutes = total_minutes
+         return cleaned
+ 
+     def save(self, commit=True):
+-        """Guarda la ruta conservando la duración convertida a minutos."""
++        """Guarda la ruta con su duración representada en minutos."""
+         hours = self.cleaned_data.get("duration_hours")
+-        if hours is not None:
+-            self.instance.duration_minutes = max(1, int(round(hours * 60)))
++        minutes = self.cleaned_data.get("duration_minutes_part")
++        if hours is not None and minutes is not None:
++            self.instance.duration_minutes = hours * 60 + minutes
+         return super().save(commit=commit)
+ 
+ 
+@@ -171,13 +178,19 @@ class ScheduleDaysForm(forms.Form):
+ 
+ 
+ class TripForm(forms.ModelForm):
+-    """Programa un viaje diario con una sola fecha y horas en formato 24 h (HH:MM)."""
++    """Programa un viaje con fechas y horas locales independientes de salida y llegada."""
+ 
+     travel_date = forms.DateField(
+         label=_("Fecha del viaje"),
+         input_formats=["%Y-%m-%d"],
+         widget=_date_widget(),
+-        help_text=_("Fecha única de operación del viaje diario."),
++        help_text=_("Fecha local de salida."),
++    )
++    arrival_date = forms.DateField(
++        label=_("Fecha de llegada"),
++        input_formats=["%Y-%m-%d"],
++        widget=_date_widget(),
++        help_text=_("Indica el día de llegada; puede ser posterior al día de salida."),
+     )
+     departure_time = forms.TimeField(
+         label=_("Hora de salida (24 h)"),
+@@ -200,7 +213,12 @@ class TripForm(forms.ModelForm):
+ 
+     def __init__(self, data=None, *args, **kwargs):
+         """Carga fecha y horas en formato 24 h y admite el formato anterior si llega en POST."""
+-        if data is not None and "travel_date" not in data and "departure" in data and "arrival" in data:
++        if (
++            data is not None
++            and "travel_date" not in data
++            and "departure" in data
++            and "arrival" in data
++        ):
+             data = self._from_legacy_datetimes(data)
+         super().__init__(data, *args, **kwargs)
+         self.fields["schedule"].required = False
+@@ -211,6 +229,7 @@ class TripForm(forms.ModelForm):
+             dep_local = timezone.localtime(self.instance.departure)
+             arr_local = timezone.localtime(self.instance.arrival)
+             self.fields["travel_date"].initial = dep_local.date()
++            self.fields["arrival_date"].initial = arr_local.date()
+             self.fields["departure_time"].initial = dep_local.time().replace(microsecond=0)
+             self.fields["arrival_time"].initial = arr_local.time().replace(microsecond=0)
+ 
+@@ -218,42 +237,45 @@ class TripForm(forms.ModelForm):
+     def _from_legacy_datetimes(raw_data):
+         """Adapta envíos con departure/arrival completos al nuevo formato diario."""
+         data = raw_data.copy()
+-        for src, time_key, set_date in (
+-            ("departure", "departure_time", True),
+-            ("arrival", "arrival_time", False),
++        for src, date_key, time_key in (
++            ("departure", "travel_date", "departure_time"),
++            ("arrival", "arrival_date", "arrival_time"),
+         ):
+             value = (data.get(src) or "").strip()
+-            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%dT%H:%M:%S", "%Y-%m-%dT%H:%M"):
++            for fmt in (
++                "%Y-%m-%d %H:%M:%S",
++                "%Y-%m-%d %H:%M",
++                "%Y-%m-%dT%H:%M:%S",
++                "%Y-%m-%dT%H:%M",
++            ):
+                 try:
+                     parsed = datetime.strptime(value, fmt)
+                 except ValueError:
+                     continue
+-                if set_date:
+-                    data["travel_date"] = parsed.strftime("%Y-%m-%d")
++                data[date_key] = parsed.strftime("%Y-%m-%d")
+                 data[time_key] = parsed.strftime("%H:%M:%S")
+                 break
+         return data
+ 
+     def clean(self):
+-        """Combina la fecha única con las horas de 24 h en instantes con zona horaria."""
++        """Combina fechas y horas y valida instantes completos en la zona del proyecto."""
+         cleaned = super().clean()
+         travel_date = cleaned.get("travel_date")
++        arrival_date = cleaned.get("arrival_date")
+         dep_time = cleaned.get("departure_time")
+         arr_time = cleaned.get("arrival_time")
+-        if travel_date and dep_time and arr_time:
+-            if arr_time <= dep_time:
++        if travel_date and arrival_date and dep_time and arr_time:
++            tz = timezone.get_current_timezone()
++            departure = timezone.make_aware(datetime.combine(travel_date, dep_time), tz)
++            arrival = timezone.make_aware(datetime.combine(arrival_date, arr_time), tz)
++            if arrival <= departure:
+                 self.add_error(
+-                    "arrival_time",
+-                    _("La hora de llegada debe ser posterior a la hora de salida."),
++                    "arrival_date",
++                    _("La fecha y hora de llegada deben ser posteriores a la salida."),
+                 )
+             else:
+-                tz = timezone.get_current_timezone()
+-                self.instance.departure = timezone.make_aware(
+-                    datetime.combine(travel_date, dep_time), tz
+-                )
+-                self.instance.arrival = timezone.make_aware(
+-                    datetime.combine(travel_date, arr_time), tz
+-                )
++                self.instance.departure = departure
++                self.instance.arrival = arrival
+         return cleaned
+ 
+ 
+diff --git a/apps/routes/migrations/0002_alter_driver_document_alter_driver_license_number_and_more.py b/apps/routes/migrations/0002_alter_driver_document_alter_driver_license_number_and_more.py
+index a55e05d..1410375 100644
+--- a/apps/routes/migrations/0002_alter_driver_document_alter_driver_license_number_and_more.py
++++ b/apps/routes/migrations/0002_alter_driver_document_alter_driver_license_number_and_more.py
+@@ -11,50 +11,113 @@ class Migration(migrations.Migration):
+     """Crea TripSchedule y actualiza documento y licencia del conductor."""
+ 
+     dependencies = [
+-        ('routes', '0001_initial'),
++        ("routes", "0001_initial"),
+     ]
+ 
+     operations = [
+         migrations.AlterField(
+-            model_name='driver',
+-            name='document',
+-            field=models.CharField(max_length=32, unique=True, validators=[django.core.validators.RegexValidator(message='El número de documento debe contener únicamente caracteres numéricos.', regex='\\A[0-9]+\\Z')], verbose_name='documento'),
++            model_name="driver",
++            name="document",
++            field=models.CharField(
++                max_length=32,
++                unique=True,
++                validators=[
++                    django.core.validators.RegexValidator(
++                        message="El número de documento debe contener únicamente caracteres numéricos.",
++                        regex="\\A[0-9]+\\Z",
++                    )
++                ],
++                verbose_name="documento",
++            ),
+         ),
+         migrations.AlterField(
+-            model_name='driver',
+-            name='license_number',
+-            field=models.CharField(help_text='Número y categoría de la licencia de conducción del conductor (ej. C2-12345678).', max_length=40, verbose_name='licencia de conducción'),
++            model_name="driver",
++            name="license_number",
++            field=models.CharField(
++                help_text="Número y categoría de la licencia de conducción del conductor (ej. C2-12345678).",
++                max_length=40,
++                verbose_name="licencia de conducción",
++            ),
+         ),
+         migrations.CreateModel(
+-            name='TripSchedule',
++            name="TripSchedule",
+             fields=[
+-                ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+-                ('created_at', models.DateTimeField(auto_now_add=True, verbose_name='fecha de creación')),
+-                ('updated_at', models.DateTimeField(auto_now=True, verbose_name='última modificación')),
+-                ('departure_time', models.TimeField(verbose_name='hora de salida (24 h)')),
+-                ('arrival_time', models.TimeField(verbose_name='hora de llegada (24 h)')),
+-                ('price', models.DecimalField(decimal_places=2, max_digits=12, verbose_name='precio en COP')),
+-                ('active', models.BooleanField(default=True, verbose_name='activo')),
+-                ('bus', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='routes.bus', verbose_name='bus')),
+-                ('driver', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='routes.driver', verbose_name='conductor')),
+-                ('route', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, to='routes.route', verbose_name='ruta')),
++                (
++                    "id",
++                    models.BigAutoField(
++                        auto_created=True, primary_key=True, serialize=False, verbose_name="ID"
++                    ),
++                ),
++                (
++                    "created_at",
++                    models.DateTimeField(auto_now_add=True, verbose_name="fecha de creación"),
++                ),
++                (
++                    "updated_at",
++                    models.DateTimeField(auto_now=True, verbose_name="última modificación"),
++                ),
++                ("departure_time", models.TimeField(verbose_name="hora de salida (24 h)")),
++                ("arrival_time", models.TimeField(verbose_name="hora de llegada (24 h)")),
++                (
++                    "price",
++                    models.DecimalField(
++                        decimal_places=2, max_digits=12, verbose_name="precio en COP"
++                    ),
++                ),
++                ("active", models.BooleanField(default=True, verbose_name="activo")),
++                (
++                    "bus",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to="routes.bus",
++                        verbose_name="bus",
++                    ),
++                ),
++                (
++                    "driver",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to="routes.driver",
++                        verbose_name="conductor",
++                    ),
++                ),
++                (
++                    "route",
++                    models.ForeignKey(
++                        on_delete=django.db.models.deletion.PROTECT,
++                        to="routes.route",
++                        verbose_name="ruta",
++                    ),
++                ),
+             ],
+             options={
+-                'verbose_name': 'horario base',
+-                'verbose_name_plural': 'horarios base',
++                "verbose_name": "horario base",
++                "verbose_name_plural": "horarios base",
+             },
+         ),
+         migrations.AddField(
+-            model_name='trip',
+-            name='schedule',
+-            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='trips', to='routes.tripschedule', verbose_name='horario base'),
++            model_name="trip",
++            name="schedule",
++            field=models.ForeignKey(
++                blank=True,
++                null=True,
++                on_delete=django.db.models.deletion.SET_NULL,
++                related_name="trips",
++                to="routes.tripschedule",
++                verbose_name="horario base",
++            ),
+         ),
+         migrations.AddConstraint(
+-            model_name='tripschedule',
+-            constraint=models.CheckConstraint(condition=models.Q(('arrival_time__gt', models.F('departure_time'))), name='routes_schedule_valid_interval'),
++            model_name="tripschedule",
++            constraint=models.CheckConstraint(
++                condition=models.Q(("arrival_time__gt", models.F("departure_time"))),
++                name="routes_schedule_valid_interval",
++            ),
+         ),
+         migrations.AddConstraint(
+-            model_name='tripschedule',
+-            constraint=models.CheckConstraint(condition=models.Q(('price__gt', 0)), name='routes_schedule_positive_price'),
++            model_name="tripschedule",
++            constraint=models.CheckConstraint(
++                condition=models.Q(("price__gt", 0)), name="routes_schedule_positive_price"
++            ),
+         ),
+     ]
+diff --git a/apps/routes/models.py b/apps/routes/models.py
+index e83305c..bb20954 100644
+--- a/apps/routes/models.py
++++ b/apps/routes/models.py
+@@ -81,7 +81,9 @@ class Driver(BaseModel):
+     license_number = models.CharField(
+         _("licencia de conducción"),
+         max_length=40,
+-        help_text=_("Número y categoría de la licencia de conducción del conductor (ej. C2-12345678)."),
++        help_text=_(
++            "Número y categoría de la licencia de conducción del conductor (ej. C2-12345678)."
++        ),
+     )
+     phone = models.CharField(_("teléfono"), max_length=32)
+     active = models.BooleanField(_("activo"), default=True)
+@@ -118,9 +120,7 @@ class TripSchedule(BaseModel):
+                 condition=Q(arrival_time__gt=F("departure_time")),
+                 name="routes_schedule_valid_interval",
+             ),
+-            models.CheckConstraint(
+-                condition=Q(price__gt=0), name="routes_schedule_positive_price"
+-            ),
++            models.CheckConstraint(condition=Q(price__gt=0), name="routes_schedule_positive_price"),
+         ]
+ 
+     def clean(self) -> None:
+diff --git a/apps/routes/static/routes/dispatch.js b/apps/routes/static/routes/dispatch.js
+index 7f7a1bd..62c35c2 100644
+--- a/apps/routes/static/routes/dispatch.js
++++ b/apps/routes/static/routes/dispatch.js
+@@ -56,28 +56,45 @@
+   const driverField = document.getElementById('id_driver');
+   const priceField = document.getElementById('id_price');
+   const scheduleField = document.getElementById('id_schedule');
++  const departureDateField = document.getElementById('id_travel_date');
+   const depTimeField = document.getElementById('id_departure_time');
++  const arrivalDateField = document.getElementById('id_arrival_date');
+   const arrTimeField = document.getElementById('id_arrival_time');
+ 
+   let arrivalTouched = Boolean(arrTimeField && arrTimeField.value);
+   if (arrTimeField) {
+     arrTimeField.addEventListener('input', () => { arrivalTouched = true; });
+   }
++  if (arrivalDateField) {
++    arrivalDateField.addEventListener('input', () => { arrivalTouched = true; });
++    arrivalDateField.addEventListener('change', () => { arrivalTouched = true; });
++  }
+ 
+   function updateArrivalFromRoute() {
+-    if (!routeField || !depTimeField || !arrTimeField || arrivalTouched) return;
++    if (!routeField || !departureDateField || !depTimeField || !arrTimeField || arrivalTouched) return;
+     const minutes = Number(durations[routeField.value]);
+     const match = /^(\d{2}):(\d{2})/.exec(depTimeField.value);
+-    if (!Number.isFinite(minutes) || !match) return;
++    const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(departureDateField.value);
++    if (!Number.isFinite(minutes) || !match || !dateMatch) return;
+     const totalMinutes = Number(match[1]) * 60 + Number(match[2]) + minutes;
+-    if (totalMinutes >= 24 * 60) return;
+-    const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
++    const dayOffset = Math.floor(totalMinutes / (24 * 60));
++    const hh = String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0');
+     const mm = String(totalMinutes % 60).padStart(2, '0');
+     arrTimeField.value = `${hh}:${mm}`;
++    if (arrivalDateField) {
++      const date = new Date(
++        Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]) + dayOffset
++      );
++      const year = date.getFullYear();
++      const month = String(date.getMonth() + 1).padStart(2, '0');
++      const day = String(date.getDate()).padStart(2, '0');
++      arrivalDateField.value = `${year}-${month}-${day}`;
++    }
+   }
+ 
+   if (routeField) routeField.addEventListener('change', updateArrivalFromRoute);
+   if (depTimeField) depTimeField.addEventListener('change', updateArrivalFromRoute);
++  if (departureDateField) departureDateField.addEventListener('change', updateArrivalFromRoute);
+ 
+   if (scheduleField) {
+     scheduleField.addEventListener('change', () => {
+@@ -91,6 +108,9 @@
+         arrTimeField.value = chosen.arrival_time;
+         arrivalTouched = true;
+       }
++      if (arrivalDateField && departureDateField) {
++        arrivalDateField.value = departureDateField.value;
++      }
+       if (priceField) priceField.value = chosen.price;
+     });
+   }
+diff --git a/apps/routes/tests/test_dispatch.py b/apps/routes/tests/test_dispatch.py
+index af885e8..e536c25 100644
+--- a/apps/routes/tests/test_dispatch.py
++++ b/apps/routes/tests/test_dispatch.py
+@@ -1,6 +1,6 @@
+ """Comprueba cruces, permisos y búsqueda del viaje."""
+ 
+-from datetime import timedelta
++from datetime import datetime, time, timedelta
+ 
+ import pytest
+ from django.core.exceptions import ValidationError
+@@ -92,20 +92,22 @@ def test_panel_create(client, setup_trip):
+     assert client.get("/api/v1/trips/").json()["count"] == 2
+ 
+ 
+-def test_route_duration_in_hours_and_board_display(client, setup_trip):
+-    """El formulario de ruta recibe horas y convierte a minutos en el modelo."""
++def test_route_duration_in_hours_and_minutes_and_board_display(client, setup_trip):
++    """El formulario guarda minutos y al editar muestra horas y minutos desglosados."""
+     admin, _, _ = setup_trip
+     client.force_login(admin)
+     form_html = client.get("/dispatch/routes/new/").content.decode()
+-    assert "Duración estimada (horas)" in form_html
+-    assert "minutos" not in form_html.lower()
++    assert "Horas estimadas" in form_html
++    assert "Minutos adicionales" in form_html
++    assert 'step="1"' in form_html
+ 
+     response = client.post(
+         "/dispatch/routes/new/",
+         {
+             "origin": "Pamplona",
+             "destination": "Bucaramanga",
+-            "duration_hours": "2.5",
++            "duration_hours": "2",
++            "duration_minutes_part": "30",
+             "active": "on",
+         },
+     )
+@@ -113,10 +115,45 @@ def test_route_duration_in_hours_and_board_display(client, setup_trip):
+     created = Route.objects.get(destination="Bucaramanga")
+     assert created.duration_minutes == 150
+     assert created.duration_display == "2 h 30 min"
++    edit_html = client.get(f"/dispatch/routes/{created.pk}/").content.decode()
++    assert 'name="duration_hours"' in edit_html and 'value="2"' in edit_html
++    assert 'name="duration_minutes_part"' in edit_html and 'value="30"' in edit_html
++
++    short = client.post(
++        "/dispatch/routes/new/",
++        {
++            "origin": "Pamplona",
++            "destination": "Málaga",
++            "duration_hours": "0",
++            "duration_minutes_part": "45",
++            "active": "on",
++        },
++    )
++    assert short.status_code == 302
++    assert Route.objects.get(destination="Málaga").duration_minutes == 45
+     board_html = client.get("/dispatch/").content.decode()
+     assert "2 h 30 min" in board_html
+ 
+ 
++@pytest.mark.parametrize(("hours", "minutes"), [("0", "0"), ("1", "60")])
++def test_route_duration_rejects_zero_and_invalid_minutes(client, setup_trip, hours, minutes):
++    """Rechaza una duración total nula y minutos fuera del intervalo 0–59."""
++    admin, _, _ = setup_trip
++    client.force_login(admin)
++    response = client.post(
++        "/dispatch/routes/new/",
++        {
++            "origin": "Pamplona",
++            "destination": f"Invalid-{hours}-{minutes}",
++            "duration_hours": hours,
++            "duration_minutes_part": minutes,
++            "active": "on",
++        },
++    )
++    assert response.status_code == 200
++    assert not Route.objects.filter(destination=f"Invalid-{hours}-{minutes}").exists()
++
++
+ def test_driver_numeric_document_and_license_help(client, setup_trip):
+     """El formulario de conductor exige documento numérico y aclara la licencia."""
+     admin, _, _ = setup_trip
+@@ -170,6 +207,7 @@ def test_daily_24h_trip_form_and_base_schedule(client, setup_trip):
+             "bus": data["bus"].pk,
+             "driver": data["driver"].pk,
+             "travel_date": future_day.strftime("%Y-%m-%d"),
++            "arrival_date": future_day.strftime("%Y-%m-%d"),
+             "departure_time": "07:30",
+             "arrival_time": "10:30",
+             "price": "42000",
+@@ -215,3 +253,89 @@ def test_daily_24h_trip_form_and_base_schedule(client, setup_trip):
+         },
+     ).content.decode()
+     assert search_html.count(day_str) == 1
++
++
++def test_overnight_trip_dates_edit_and_resource_conflicts(client, setup_trip):
++    """Guarda y edita una salida nocturna y protege ambos recursos al día siguiente."""
++    admin, data, _ = setup_trip
++    client.force_login(admin)
++    today = timezone.localdate()
++    days_to_monday = (7 - today.weekday()) % 7 or 7
++    monday = today + timedelta(days=days_to_monday)
++    tuesday = monday + timedelta(days=1)
++    post_data = {
++        "route": data["route"].pk,
++        "bus": data["bus"].pk,
++        "driver": data["driver"].pk,
++        "travel_date": monday.strftime("%Y-%m-%d"),
++        "departure_time": "23:30",
++        "arrival_date": tuesday.strftime("%Y-%m-%d"),
++        "arrival_time": "01:00",
++        "price": "45000",
++    }
++    response = client.post("/dispatch/trips/new/", post_data)
++    assert response.status_code == 302
++    overnight = Trip.objects.get(departure__date=monday, arrival__date=tuesday)
++    assert timezone.localtime(overnight.departure).date() == monday
++    assert timezone.localtime(overnight.arrival).date() == tuesday
++
++    edit_response = client.get(f"/dispatch/trips/{overnight.pk}/")
++    assert edit_response.status_code == 200
++    edit_form = edit_response.context["form"]
++    assert edit_form["travel_date"].value() == monday
++    assert edit_form["arrival_date"].value() == tuesday
++    assert monday.strftime("%Y-%m-%d") in edit_response.content.decode()
++    assert tuesday.strftime("%Y-%m-%d") in edit_response.content.decode()
++
++    public_card = client.get(
++        "/",
++        {
++            "origin": data["route"].origin,
++            "destination": data["route"].destination,
++            "date": monday.strftime("%Y-%m-%d"),
++        },
++    ).content.decode()
++    assert tuesday.strftime("%d/%m/%Y") in public_card
++
++    tz = timezone.get_current_timezone()
++    overlap_start = timezone.make_aware(datetime.combine(tuesday, time(0, 30)), tz)
++    overlap_end = timezone.make_aware(datetime.combine(tuesday, time(2, 0)), tz)
++    other_driver = Driver.objects.create(name="Otro Conductor", document="009")
++    with pytest.raises(ValidationError, match="horario"):
++        save_trip(
++            admin,
++            Trip(
++                route=data["route"],
++                bus=data["bus"],
++                driver=other_driver,
++                departure=overlap_start,
++                arrival=overlap_end,
++                price=45000,
++            ),
++        )
++
++    other_bus = Bus.objects.create(plate="ZXY987", model="Demo", capacity=20)
++    with pytest.raises(ValidationError, match="horario"):
++        save_trip(
++            admin,
++            Trip(
++                route=data["route"],
++                bus=other_bus,
++                driver=data["driver"],
++                departure=overlap_start,
++                arrival=overlap_end,
++                price=45000,
++            ),
++        )
++
++    # El intervalo semiabierto permite despachar exactamente al finalizar el viaje anterior.
++    back_to_back = Trip(
++        route=data["route"],
++        bus=data["bus"],
++        driver=data["driver"],
++        departure=overnight.arrival,
++        arrival=timezone.make_aware(datetime.combine(tuesday, time(3, 0)), tz),
++        price=45000,
++    )
++    save_trip(admin, back_to_back)
++    assert Trip.objects.filter(departure=overnight.arrival).exists()
+diff --git a/docs/ENTREGA-ROL-R.md b/docs/ENTREGA-ROL-R.md
+index 8a1f36f..f3e0548 100644
+--- a/docs/ENTREGA-ROL-R.md
++++ b/docs/ENTREGA-ROL-R.md
+@@ -1,69 +1,78 @@
+-# Vía Andina · Entrega Rol R (Compras y reservas)
++# Vía Andina · Entrega de correcciones (Rol R)
+ 
+-## Cómo aplicar (sobre tu último commit de `test/r2-full-trip`)
++## Alcance y referencia del código
+ 
+-Tu árbol actual tiene cambios **sin commit** de Antigravity (incluidos los de `payments/`). Este parche los reemplaza, así que parte de un árbol limpio:
++Se aplicaron al proyecto del ZIP las correcciones de formularios de documentos, rutas y viajes solicitadas para Rol R. También se separó la implementación duplicada de reintento de pagos, siguiendo la indicación de que Aura la conserve en el PR #14.
+ 
+-```bash
+-git stash push -u -m "antigravity-original"      # respaldo; no pierdes nada
+-git apply --ignore-whitespace via-andina-rol-r.patch   # --ignore-whitespace por los CRLF de Windows
+-python -m ruff check .
+-python -m black --check .
+-python manage.py makemigrations --check --dry-run
+-python -m pytest -v        # con TEST_DATABASE_URL de PostgreSQL para la prueba de concurrencia
+-git switch -c feature/reservas-pendientes-rol-r && git add -A && git commit -m "feat(bookings): reservas pendientes, validaciones y horarios diarios (Rol R)"
+-```
++El ZIP original sí incluye metadatos Git. En ellos, la copia está en `test/r2-full-trip` con `HEAD` `7a960f54380055610fa3f78b4f04a9e76a756969`; la referencia `origin/develop` incluida apunta a `2c2e2fc0b473c12af9b30f437a0070793eeefdb1`. Se compararon esas referencias locales archivadas; no se consultó el estado remoto actual de GitHub. El checklist recibido menciona `b5d07a1`, distinto al `HEAD` almacenado en el ZIP. No se creó commit ni se actualizó/publicó el PR remoto.
++
++## Cambios implementados
++
++### Rol R: documentos, rutas y viajes
++
++- **Documentos:** la validación depende del tipo elegido. Cédula y tarjeta de identidad aceptan solo dígitos; pasaporte admite letras y números, por ejemplo `AB123456`. Los valores permanecen como texto para conservar ceros iniciales. Se aplicó en registro, pasajeros web/API y validación de modelo. El JavaScript actualiza los atributos del campo al cambiar el tipo.
++- **Viajes:** el formulario solicita fecha y hora separadas para salida y llegada, compara los instantes completos en la zona horaria activa del proyecto y preserva ambas fechas al editar. La sugerencia de llegada contempla el cruce de medianoche. Se mantienen las reglas de conflicto vigentes y se permiten despachos contiguos.
++- **Duración de ruta:** se ingresan horas y minutos enteros; los minutos deben estar entre 0 y 59 y el total debe ser positivo. El almacenamiento sigue siendo en minutos.
++- **Migraciones Rol R:** `apps/accounts/migrations/0003_alter_user_document.py` y `apps/bookings/migrations/0004_alter_passenger_document.py`. No se añadió una conversión que altere los documentos ya guardados.
++- **Pruebas:** se añadieron casos de pasaporte, ceros iniciales, rechazo de letras en documentos numéricos, API, duración, viajes nocturnos, edición, conflictos de bus/conductor y despachos contiguos.
++
++### Separación del PR #13 frente al PR #14 de Aura
++
++- Se retiró `apps/payments/migrations/0002_alter_payment_purchase_and_more.py`, que cambiaba `Payment.purchase` de `OneToOneField` a `ForeignKey` y permitía múltiples intentos.
++- Se devolvieron `apps/payments/models.py`, `services.py`, `views.py`, `templates/payments/checkout.html` y `tests/test_checkout.py` a la versión de `develop` almacenada en el ZIP. En el PR #13 local ya no queda implementado el reintento de pago ni una migración paralela para esa función. Aura debe conservar esa implementación y su migración en el PR #14.
++- Se conservan **Mis reservas pendientes**, la cancelación de reservas y su vencimiento original. El enlace **Continuar al pago** usa `payment-checkout` con el `purchase.pk` de la tarjeta, de modo que pasa a la pantalla de Aura la misma reserva. `apps/bookings/tests/test_pending_reservations.py::test_pending_page_links_to_payment_and_cancel` comprueba el ID de compra en el enlace y la opción de cancelar.
++- Se mantuvo el ajuste de presentación independiente en `apps/payments/templates/payments/tickets.html`; no implementa reintentos ni altera el modelo/servicio de pagos.
+ 
+-Alternativa sin parche: descomprime `rol-r-archivos-completos.zip` encima del repo y luego
+-`git checkout HEAD -- apps/payments/models.py apps/payments/services.py apps/payments/views.py apps/payments/templates/payments/checkout.html apps/payments/tests/test_checkout.py`
+-y borra `apps/payments/migrations/0002_alter_payment_purchase_and_more.py`.
++La recuperación y el reintento después de un rechazo dependen de que esté presente la versión de Aura del PR #14. No se afirma que ese flujo conjunto ya haya sido probado. En particular, debe confirmarse que el rechazo deja vigentes la misma reserva, sillas y vencimiento para que el titular vuelva desde **Mis reservas pendientes** y continúe el pago.
+ 
+-> **Estado de validación: NO ejecutado.** El entorno donde se preparó esta entrega no tiene Django, pytest ni ruff ni red.
+-> Se verificó: sintaxis de los 28 `.py` tocados, imports sin uso, docstrings (regla D), balance de etiquetas de plantilla,
+-> coherencia modelo↔migración a mano y que el parche aplica limpio. Falta correr los 4 comandos de arriba.
++No se extendió la regla documental al conductor: su formulario no ofrece selector de tipo y el formato está pendiente de acuerdo con Yenderson. Tampoco se cambió la decisión pendiente sobre viajes más cortos que la duración estimada.
+ 
+-## Contrato Rol R ↔ Rol P (sin cambios de código en payments)
++## Verificaciones realizadas después de separar el reintento
+ 
+-| Sentido | Contrato |
++Entorno Sandbox, Python 3.12, Django 5.2 y SQLite:
++
++| Comando / comprobación | Resultado |
+ | --- | --- |
+-| R → P (Continuar al pago) | Enlace `{% url 'payment-checkout' purchase.pk %}` = `/payments/purchases/<id>/`. El identificador es el `pk` de la `Purchase`. Ya existe en `develop`. |
+-| P → R (volver a pendientes) | `{% url 'booking-pending-list' %}` = `/bookings/pending/`. |
+-| Estado y vencimiento reales | Servidor: `bookings.selectors.own_purchase(owner, pk)` (refresca vencimientos y filtra por titular); API `GET /api/v1/purchases/<id>/` y `GET /api/v1/purchases/pending/` devuelven `status`, `expires_at` y `remaining_seconds`. `expires_at` nunca se modifica después de `reserve()`. |
++| `python3 -m pytest -q -ra` | **85 aprobadas, 4 omitidas** |
++| `python3 -m ruff check .` | Aprobado |
++| `python3 -m black --check .` | Aprobado |
++| `python3 -m isort --check-only .` | Aprobado |
++| `python3 manage.py makemigrations --check --dry-run` | Aprobado; no detectó cambios de modelos pendientes |
++| `python3 manage.py check` | Aprobado |
++| Inspección puntual del registro en navegador Sandbox | En Pasaporte se comprobó `AB123456` sin patrón numérico; al volver a Cédula reapareció `[0-9]+` y el navegador rechazó el valor. |
++
++Las cuatro omisiones de pytest: una prueba de competencia por asiento y dos pruebas de pagos/reservas requieren bloqueos de fila de PostgreSQL; la cuarta requiere recorrido visual celular/computador con W2 y navegador. Los casos HTTP y de assets sí se ejecutaron. La inspección visual autenticada de edición de duración y viaje nocturno no se completó; el acceso demo no fue aceptado. No se adjuntan capturas de **Mis reservas pendientes** ni del viaje que llega al día siguiente porque no se obtuvieron.
+ 
+-### Para Aura (traspaso)
+-- `aura-handoff-payments.patch` contiene lo que Antigravity había escrito en `payments/` (FK + restricción única parcial, migración `0002`, reintento sobre la misma reserva, vistas, plantillas y pruebas). Es de ella: puede usarlo como base o descartarlo. Ojo: cambia `Payment.purchase` de `OneToOne` a `ForeignKey` y tiene migración `payments/0002` → coordinar para no generar dos `0002`.
+-- Con `develop` actual un pago rechazado libera las sillas y deja la compra en `REJECTED`; por eso el paso 2 de la prueba conjunta fallará hasta que entre el PR de Aura (esperado).
+-- Sugerencia de una línea para su `checkout.html` (enlace de regreso): `<a class="booking-back" href="{% url 'booking-pending-list' %}">Mis reservas pendientes</a>`.
+-- Toqué una sola línea en `payments/templates/payments/tickets.html` (muestra `duration_display` en horas y no repite la fecha de llegada): conflicto trivial si ella edita ese archivo.
++## Pendientes antes de solicitar revisión o merge
+ 
+-## Checklist manual (≈10 min, `make up && make seed`)
++1. Ejecutar la suite en PostgreSQL y Docker con el código final; no estaban disponibles en este entorno.
++2. Coordinar con Aura la aplicación de una sola migración de reintento en PR #14 y probar ambos cambios juntos. Recorrer con reloj controlado: rechazo, salida y regreso a **Mis reservas pendientes**, misma reserva/silla/vencimiento, reintento y pago aprobado; comprobar también cancelación y vencimiento. Acordar y documentar los commits realmente probados.
++3. Acordar con Yenderson el formato del documento del conductor y si se debe advertir o bloquear un viaje más corto que la duración estimada.
++4. Completar el recorrido visual de 2 h 30 min (guarda 150 minutos), su edición, 45 min, rechazo de 0 h 0 min y 1 h 60 min; revisar viaje 23:30–01:00 del día siguiente y conflictos de bus/conductor.
++5. Obtener las capturas de **Mis reservas pendientes** y del viaje con llegada al día siguiente. Revisar diff, rama y estado actual del PR en GitHub; enlazar los PR relacionados.
+ 
+-**Rol R solo (sobre `develop` + esta rama)**
+-1. Cliente: reservar silla 5 → ver «Tiempo restante» y hora de vencimiento; anotarla.
+-2. Ir a **Buscar viajes** → menú **Mis reservas pendientes** (sin botón Atrás): misma reserva, mismo vencimiento, cuenta regresiva.
+-3. Otro cliente: la silla 5 aparece ocupada; intentar reservarla → mensaje de conflicto; su lista pendiente está vacía y `/bookings/purchases/<id>/` da 404.
+-4. Cancelar reserva (confirma que `next` externo se ignora) → silla 5 libre y otro cliente puede reservarla. Repetir cancelación → mensaje, sin cambios.
+-5. Reservar y esperar 10 min (o `RESERVATION_TTL_MINUTES=1`): sale de la lista, silla libre, botón de pago oculto.
+-6. Admin → Rutas: duración en horas (`2.5` → «2 h 30 min»). Conductores: `No tiene` rechazado, ayuda de licencia visible. Registro y pasajero: documento no numérico rechazado.
+-7. Admin → Viajes: fecha + `07:30`/`10:30`; Horarios base → **Programar días** (rango); la tarjeta pública muestra la fecha una sola vez.
++## Aplicación
+ 
+-**Prueba conjunta (cuando estén ambos PR en el mismo entorno)** — los 5 pasos de `Coordinacion_reservas_y_pagos.md`: reservar y anotar vencimiento → rechazo (`FAKE_REJECT_METHODS=CARD`) y sigue pendiente → volver por **Mis reservas pendientes** con el mismo vencimiento → pagar a tiempo: 1 pago confirmado, 1 tiquete por pasajero, silla ocupada → cancelar una y dejar vencer otra: enlace de pago anterior no cobra y otro cliente reserva.
++Desde la raíz del proyecto, en un entorno virtual compatible con los requisitos del repositorio:
+ 
+-## Descripción del PR → `develop`
++```bash
++python manage.py migrate
++python manage.py check
++python -m pytest -q -ra
++```
+ 
+-**Rol R · Reservas pendientes, validaciones y programación diaria**
++La carpeta `.venv` del ZIP recibido pertenecía a Windows y no se usó. El paquete de entrega excluye `.env`, `.venv`, `.git`, cachés y bytecode; configura tus propios secretos y base de datos antes de ejecutar la aplicación.
+ 
+-Qué incluye
+-- Vista **Mis reservas pendientes** (menú, inicio de cuenta, API `/api/v1/purchases/pending/`) con cuenta regresiva sobre el vencimiento original (10 min desde la creación), **Continuar al pago** y **Cancelar reserva** (`cancel_reservation`, transaccional, libera sillas).
+-- Documento estrictamente numérico (`\A[0-9]+\Z`) en usuario, pasajero (web y API) y conductor; frontend (`inputmode`, `pattern`, JS) y backend.
+-- Duración de ruta en horas; hora en 24 h (`HH:MM`); `TripSchedule` (horario base) + programar días sin repetir fechas; aclaración del campo licencia.
+-- Migraciones: `accounts/0002`, `bookings/0003`, `routes/0002`. Datos demo y escenario R1 con documentos numéricos.
+ 
+-Fuera de alcance (Rol P / Aura): reintento de pago, vigencia/duplicados al confirmar, bloqueo en `payments/`. **No se modifica lógica de pagos**; solo la línea de visualización de `tickets.html`. Contrato: `payment-checkout` (`/payments/purchases/<id>/`) ↔ `booking-pending-list`.
++## Parche puntual para la rama archivada del PR #13
+ 
+-Pruebas
+-- Nuevas: `test_pending_reservations.py` (vigencia original, privacidad, silla bloqueada/liberada, vencimiento, cancelación idempotente, redirección segura, enlace de pago anterior), `core/test_validators.py`, casos en `routes` y `accounts`.
+-- Resultado local: _pegar aquí la salida de `pytest`, `ruff check` y `makemigrations --check`_.
+-- Manual: checklist R completada; prueba conjunta pendiente del PR de Aura.
++El archivo `docs/PR13_separacion_reintento_pagos.patch` revierte únicamente los cambios duplicados de pagos descritos arriba y elimina `apps/payments/migrations/0002_alter_payment_purchase_and_more.py`. Se comprobó con `git apply --check` y se aplicó en una copia limpia de la referencia archivada `test/r2-full-trip` (`7a960f5`). Antes de usarlo en tu repositorio, confirma que el PR sigue basado en esa versión:
++
++```bash
++git status --short
++git rev-parse --short HEAD
++git apply --check docs/PR13_separacion_reintento_pagos.patch
++git apply docs/PR13_separacion_reintento_pagos.patch
++```
+ 
+-Limitaciones conocidas: no admite viajes que crucen la medianoche (constraint `arrival > departure`); la prueba de concurrencia solo corre con PostgreSQL.
++Si `git apply --check` falla o el HEAD actual es distinto, no fuerces el parche; revisa el diff contra la rama vigente. El parche no hace commit ni push.

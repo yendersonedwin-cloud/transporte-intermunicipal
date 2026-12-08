@@ -16,3 +16,27 @@ document.querySelectorAll('.auth-input input[type="password"]').forEach((input) 
     });
     wrapper.append(button);
 });
+
+const documentType = document.querySelector('select[name="document_type"]');
+const documentNumber = document.querySelector('input[name="document"]');
+if (documentType && documentNumber) {
+    const updateDocumentRule = () => {
+        const numeric = documentType.value !== 'PASSPORT';
+        if (numeric) {
+            documentNumber.setAttribute('inputmode', 'numeric');
+            documentNumber.setAttribute('pattern', '[0-9]+');
+            documentNumber.setAttribute('title', 'Ingresa únicamente caracteres numéricos.');
+        } else {
+            documentNumber.removeAttribute('inputmode');
+            documentNumber.removeAttribute('pattern');
+            documentNumber.removeAttribute('title');
+        }
+        const invalid = numeric && documentNumber.value && !/^[0-9]+$/.test(documentNumber.value);
+        documentNumber.setCustomValidity(
+            invalid ? 'El número de documento debe contener únicamente caracteres numéricos.' : ''
+        );
+    };
+    documentType.addEventListener('change', updateDocumentRule);
+    documentNumber.addEventListener('input', updateDocumentRule);
+    updateDocumentRule();
+}

@@ -28,6 +28,7 @@
     <div class="vp-side">
       <section class="vp-panel" aria-labelledby="trips-title">
         <h2 id="trips-title">Tus viajes</h2>
+        <a class="vp-action" href="{% url 'booking-pending-list' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">schedule</span><span><strong>Mis reservas pendientes</strong><small>Retoma tus pagos activos o cancela tus sillas.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
         <a class="vp-action" href="{% url 'payment-tickets' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">confirmation_number</span><span><strong>Mis tiquetes</strong><small>Consulta y administra tus viajes.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
         <a class="vp-action" href="{% url 'trip-search' %}"><span class="material-symbols-outlined vp-icon" aria-hidden="true">search</span><span><strong>Buscar viajes</strong><small>Encuentra tu próximo destino.</small></span><span class="material-symbols-outlined vp-arrow" aria-hidden="true">chevron_right</span></a>
       </section>

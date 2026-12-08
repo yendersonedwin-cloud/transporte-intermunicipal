@@ -4,7 +4,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from uuid import uuid4
 
 import pytest
 from django.db import close_old_connections, connection, connections
@@ -14,7 +15,7 @@ from apps.accounts.models import User
 from apps.bookings.models import SeatStatus
 from apps.bookings.services import reserve
 from apps.payments.models import Payment, Refund, Ticket
-from apps.payments.services import PaymentError, cancel, pay, refund_quote
+from apps.payments.services import PaymentError, ReservationExpired, cancel, pay, refund_quote
 from apps.routes.models import Bus, Driver, Route, Trip
 
 pytestmark = pytest.mark.django_db
@@ -67,17 +68,53 @@ def test_web_flow(client, purchase):
 
 
 def test_rejection(client, purchase, settings):
-    """El rechazo libera el grupo completo y conserva un único intento."""
+    """Un pago rechazado conserva la reserva hasta su vencimiento original."""
     settings.FAKE_REJECT_METHODS = ["CARD"]
     client.force_login(purchase.owner)
-    for _ in range(2):
-        assert (
-            client.post(f"/api/v1/purchases/{purchase.pk}/payment/", {"method": "CARD"}).status_code
-            == 402
-        )
+    original_expiration = purchase.expires_at
+
+    response = client.post(
+        f"/api/v1/purchases/{purchase.pk}/payment/",
+        {"method": "CARD"},
+    )
+
+    assert response.status_code == 402
+
+    purchase.refresh_from_db()
+    assert purchase.status == "PENDING"
+    assert purchase.expires_at == original_expiration
+    assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
     assert not Ticket.objects.exists()
-    assert Payment.objects.count() == 1
-    assert purchase.seats.filter(status="RELEASED").count() == 2
+
+
+def test_retry_after_rejection(purchase, settings):
+    """Permite reintentar el pago dentro del plazo original de la reserva."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    original_expiration = purchase.expires_at
+    first_attempt_at = original_expiration - timedelta(minutes=8)
+    retry_at = original_expiration - timedelta(minutes=2)
+
+    with patch("apps.payments.services.timezone.now", return_value=first_attempt_at):
+        rejected = pay(purchase.owner, purchase.pk, "CARD")
+
+    assert rejected.approved is False
+    purchase.refresh_from_db()
+    assert purchase.status == "PENDING"
+    assert purchase.expires_at == original_expiration
+    assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
+    assert not Ticket.objects.exists()
+
+    with patch("apps.payments.services.timezone.now", return_value=retry_at):
+        approved = pay(purchase.owner, purchase.pk, "PSE")
+
+    assert approved.approved is True
+    assert approved.method == "PSE"
+    purchase.refresh_from_db()
+    assert purchase.status == "CONFIRMED"
+    assert purchase.expires_at == original_expiration
+    assert purchase.seats.filter(status=SeatStatus.SOLD).count() == 2
+    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+    assert Ticket.objects.filter(reservation__purchase=purchase).count() == 2
 
 
 def test_expired(client, purchase):
@@ -166,3 +203,111 @@ def test_double_payment(purchase):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert len(set(pool.map(attempt, range(2)))) == 1
     assert Ticket.objects.count() == 2 and Payment.objects.count() == 1
+
+
+def test_duplicate_rejected_attempt(purchase, settings):
+    """Reutiliza el resultado cuando se vuelve a enviar el mismo intento."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    attempt_id = uuid4()
+
+    first = pay(purchase.owner, purchase.pk, "CARD", attempt_id=attempt_id)
+    repeated = pay(purchase.owner, purchase.pk, "CARD", attempt_id=attempt_id)
+
+    assert first.approved is False
+    assert repeated.pk == first.pk
+    assert Payment.objects.filter(purchase=purchase).count() == 1
+
+
+def test_web_retry_after_rejection(client, purchase, settings):
+    """Muestra el rechazo y permite reintentar desde el formulario web."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    client.force_login(purchase.owner)
+    checkout = f"/payments/purchases/{purchase.pk}/"
+    original_expiration = purchase.expires_at
+
+    page = client.get(checkout)
+    first_attempt = str(page.context["form"]["attempt_id"].value())
+    card_data = {"method": "CARD", "attempt_id": first_attempt}
+
+    rejected = client.post(checkout, card_data)
+
+    assert rejected.status_code == 200
+    assert "El pago fue rechazado" in rejected.content.decode()
+    purchase.refresh_from_db()
+    assert purchase.expires_at == original_expiration
+    assert purchase.seats.filter(status=SeatStatus.HELD).count() == 2
+
+    client.post(checkout, card_data)
+    assert Payment.objects.filter(purchase=purchase).count() == 1
+
+    retry_attempt = str(rejected.context["form"]["attempt_id"].value())
+    assert retry_attempt != first_attempt
+
+    approved = client.post(
+        checkout,
+        {"method": "PSE", "attempt_id": retry_attempt},
+        follow=True,
+    )
+
+    assert "Mis tiquetes" in approved.content.decode()
+    assert Payment.objects.filter(purchase=purchase, approved=True).count() == 1
+    assert Ticket.objects.filter(reservation__purchase=purchase).count() == 2
+
+
+def test_web_retry_at_expiration(client, purchase, settings):
+    """Impide pagar desde un formulario abierto cuando termina el plazo."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    client.force_login(purchase.owner)
+    checkout = f"/payments/purchases/{purchase.pk}/"
+
+    page = client.get(checkout)
+    first_attempt = str(page.context["form"]["attempt_id"].value())
+    rejected = client.post(
+        checkout,
+        {"method": "CARD", "attempt_id": first_attempt},
+    )
+    assert "El pago fue rechazado" in rejected.content.decode()
+
+    retry_attempt = str(rejected.context["form"]["attempt_id"].value())
+    with patch("apps.payments.services.timezone.now", return_value=purchase.expires_at):
+        response = client.post(
+            checkout,
+            {"method": "PSE", "attempt_id": retry_attempt},
+        )
+
+    assert "Tu reserva venció" in response.content.decode()
+    purchase.refresh_from_db()
+    assert purchase.status == "EXPIRED"
+    assert purchase.seats.filter(status=SeatStatus.RELEASED).count() == 2
+    assert Payment.objects.filter(purchase=purchase, approved=False).count() == 1
+    assert not Payment.objects.filter(purchase=purchase, approved=True).exists()
+    assert not Ticket.objects.filter(reservation__purchase=purchase).exists()
+
+
+def test_api_reuses_rejected_attempt(client, purchase, settings):
+    """Devuelve la misma referencia si la solicitud se envía dos veces."""
+    settings.FAKE_REJECT_METHODS = ["CARD"]
+    client.force_login(purchase.owner)
+    url = f"/api/v1/purchases/{purchase.pk}/payment/"
+    payload = {"method": "CARD", "attempt_id": str(uuid4())}
+
+    first = client.post(url, payload)
+    repeated = client.post(url, payload)
+
+    assert first.status_code == repeated.status_code == 402
+    assert first.json()["reference"] == repeated.json()["reference"]
+    assert Payment.objects.filter(purchase=purchase).count() == 1
+    assert not Ticket.objects.filter(reservation__purchase=purchase).exists()
+
+
+def test_expiry_before_gateway_call(purchase):
+    """Evita solicitar un cobro cuando vence el plazo antes de la autorización."""
+    gateway = Mock()
+    before = purchase.expires_at - timedelta(seconds=1)
+    with patch("apps.payments.services.timezone.now", side_effect=[before, purchase.expires_at]):
+        with pytest.raises(ReservationExpired):
+            pay(purchase.owner, purchase.pk, "PSE", gateway)
+    gateway.authorize.assert_not_called()
+    purchase.refresh_from_db()
+    assert purchase.status == "EXPIRED"
+    assert purchase.seats.filter(status=SeatStatus.RELEASED).count() == 2

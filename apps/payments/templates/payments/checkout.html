@@ -9,7 +9,14 @@
 <a class="booking-back" href="{% url 'booking-detail' purchase.pk %}">← Volver a mi reserva</a>
 <nav class="booking-progress" aria-label="Progreso de compra"><span class="done">1. Viaje</span><span class="done">2. Sillas</span><span class="done">3. Pasajeros</span><span aria-current="step">4. Pago</span></nav>
 <div class="booking-heading"><span class="eyebrow green">UN ÚLTIMO PASO PARA TU AVENTURA</span><h1>Completa tu compra</h1><p class="muted">Selecciona tu medio de pago y confirma tu viaje.</p></div>
-{% if form.non_field_errors %}<div class="booking-alert" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+{% if form.non_field_errors %}
+<div class="booking-alert" role="alert">{{ form.non_field_errors }}</div>
+{% endif %}
+{% if payment_rejected %}
+<div class="booking-alert" role="alert">
+    El pago fue rechazado. Puedes volver a intentarlo mientras tu reserva siga activa.
+</div>
+{% endif %}
 {% if purchase.status == 'PENDING' %}
 <section class="checkout-clock booking-panel" id="checkout-clock" data-expires="{{ purchase.expires_at|date:'U' }}" data-server-now="{% now 'U' %}">
 <div class="clock-icon"><span class="material-symbols-outlined" aria-hidden="true">schedule</span></div>
@@ -21,6 +28,10 @@
 {% endif %}
 <form method="post" id="checkout-form" class="booking-columns checkout-columns">
 {% csrf_token %}
+{{ form.attempt_id }}
+{% if form.attempt_id.errors %}
+<div class="booking-alert" role="alert">{{ form.attempt_id.errors }}</div>
+{% endif %}
 <section class="booking-panel checkout-methods">
 {% if purchase.status == 'PENDING' %}
 <h2>¿Cómo quieres pagar?</h2><p class="muted">Selecciona el medio que prefieras para confirmar tu viaje.</p>

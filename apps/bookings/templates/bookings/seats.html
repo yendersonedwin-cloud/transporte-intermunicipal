@@ -36,21 +36,21 @@
 <section class="booking-trip" aria-label="Viaje seleccionado">
 
     <div>
-        <span class="muted">Ruta seleccionada</span>
+        <span class="muted">Ruta seleccionada · {{ trip.departure|date:'d/m/Y' }}</span>
         <h2>{{ trip.route }}</h2>
     </div>
 
     <div class="booking-times">
 
         <div>
-            <small>Salida · {{ trip.departure|date:'d/m/Y' }}</small>
+            <small>Salida</small>
             <strong>{{ trip.departure|date:'H:i' }}</strong>
         </div>
 
         <span aria-hidden="true">→</span>
 
         <div>
-            <small>Llegada · {{ trip.arrival|date:'d/m/Y' }}</small>
+            <small>Llegada{% if trip.arrival|date:'d/m/Y' != trip.departure|date:'d/m/Y' %} · {{ trip.arrival|date:'d/m/Y' }}{% endif %}</small>
             <strong>{{ trip.arrival|date:'H:i' }}</strong>
         </div>
 

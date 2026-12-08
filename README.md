@@ -135,11 +135,11 @@ El comando prepara los siguientes datos:
 |---|---|
 | Origen | Pamplona |
 | Destino | Cúcuta |
-| Duración estimada | 120 minutos |
+| Duración estimada | 2 horas |
 | Bus | DEM001 |
 | Capacidad | 20 sillas |
 | Conductor | Conductor de demostración |
-| Documento del conductor | DEMO-001 |
+| Documento del conductor | 1000000003 |
 | Precio por pasajero | $35.000 COP |
 | Horario inicial | Día siguiente a las 8:00 a. m. |
 

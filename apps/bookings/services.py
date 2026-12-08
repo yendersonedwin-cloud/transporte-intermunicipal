@@ -5,6 +5,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 
@@ -108,4 +109,40 @@ def reserve(owner, trip_id: int, passengers: list[dict]) -> Purchase:
             number=data["number"],
             price=trip.price,
         )
+    return purchase
+
+
+@transaction.atomic
+def cancel_reservation(owner, purchase_id: int) -> Purchase:
+    """Cancela una reserva pendiente del titular y libera sus sillas.
+
+    Args:
+        owner: Titular autenticado.
+        purchase_id: Identificador de la reserva.
+
+    Returns:
+        Reserva actualizada con estado CANCELLED.
+
+    Raises:
+        PermissionDenied: El titular carece de una sesión activa.
+        Http404: La reserva no pertenece al titular.
+        ValidationError: La reserva no está pendiente o ya venció.
+    """
+    if not owner.is_authenticated or not owner.is_active:
+        raise PermissionDenied
+    original = get_object_or_404(Purchase, pk=purchase_id, owner=owner)
+    trip = Trip.objects.select_for_update().get(pk=original.trip_id)
+    expire_locked(trip, timezone.now())
+    purchase = Purchase.objects.select_for_update().get(pk=original.pk)
+    if purchase.status == PurchaseStatus.CONFIRMED:
+        raise ValidationError(_("Esta reserva ya fue confirmada y no se puede cancelar aquí."))
+    if purchase.status == PurchaseStatus.EXPIRED:
+        raise ValidationError(_("Esta reserva ya venció."))
+    if purchase.status == PurchaseStatus.CANCELLED:
+        raise ValidationError(_("Esta reserva ya fue cancelada."))
+    if purchase.status != PurchaseStatus.PENDING:
+        raise ValidationError(_("No se puede cancelar esta reserva."))
+    purchase.seats.filter(status=SeatStatus.HELD).update(status=SeatStatus.RELEASED)
+    purchase.status = PurchaseStatus.CANCELLED
+    purchase.save(update_fields=["status"])
     return purchase
