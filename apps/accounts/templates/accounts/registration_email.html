@@ -1,0 +1,17 @@
+{% extends 'accounts/auth_base.html' %}
+{% block title %}Verificación de correo{% endblock %}
+{% block content %}
+<div class="auth-intro">
+{% if sent %}
+<h1 id="auth-title">Revisa tu correo</h1><p>Si el correo está disponible para registro, recibirás un enlace para crear tu cuenta. Vence en 30 minutos. Revisa también la carpeta de spam.</p>
+<a href="{% url 'accounts:signup' %}">Solicitar otro enlace</a>
+{% elif expired %}
+<h1 id="auth-title">El enlace ya no está disponible</h1>
+<p>Si ya completaste tu registro, puedes ingresar. Para un registro pendiente, solicita otro enlace.</p>
+<a href="{% url 'accounts:signup' %}">Solicitar otro enlace</a>
+{% else %}
+<h1 id="auth-title">Verifica tu correo</h1><p>Te enviaremos un enlace para que puedas completar el registro y elegir tu contraseña.</p>
+<form method="post" class="auth-form">{% csrf_token %}{{ form.as_p }}<button class="pill auth-submit">Enviar enlace</button></form>
+{% endif %}
+</div><a class="auth-return" href="{% url 'accounts:login' %}">Volver al ingreso</a>
+{% endblock %}

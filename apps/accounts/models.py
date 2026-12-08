@@ -78,3 +78,11 @@ class User(AbstractUser):
     def get_short_name(self) -> str:
         """Devuelve el primer nombre para el saludo."""
         return self.name.split()[0] if self.name else self.email
+
+
+class RegistrationInvitation(models.Model):
+    """Autoriza completar el registro desde un enlace enviado al titular."""
+
+    email = models.EmailField()
+    token_hash = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField(db_index=True)

@@ -1,6 +1,8 @@
 """Recorridos de cliente, privilegios y vigencia de la recuperación."""
 
+from datetime import timedelta
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import pytest
 from django.contrib.auth.tokens import default_token_generator
@@ -8,9 +10,10 @@ from django.core import mail
 from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.accounts.forms import RegistrationForm
-from apps.accounts.models import User
+from apps.accounts.models import RegistrationInvitation, User
 from apps.accounts.services import register_customer
 
 pytestmark = pytest.mark.django_db
@@ -37,13 +40,34 @@ def customer():
     return register_customer(**PROFILE, password=PASSWORD)
 
 
+def request_registration_link(client, email):
+    """Recupera el enlace recibido antes de crear la cuenta."""
+    response = client.post(reverse("accounts:signup"), {"email": email})
+    assert response.url == reverse("accounts:verification_sent")
+    link = next(line for line in mail.outbox[-1].body.splitlines() if line.startswith("http"))
+    return urlsplit(link).path
+
+
+def test_invalid_or_expired_registration_link(client):
+    """Rechaza enlaces alterados o vencidos y admite solicitar otro."""
+    url = request_registration_link(client, PROFILE["email"])
+    assert client.get(url + "x/").status_code == 404
+    assert client.get(url[:-2] + "xx/").status_code == 410
+    RegistrationInvitation.objects.update(expires_at=timezone.now() - timedelta(seconds=1))
+    assert client.get(url).status_code == 410
+    assert client.get(request_registration_link(client, PROFILE["email"])).status_code == 200
+    assert not User.objects.exists()
+
+
 def test_signup_login_logout(client):
     """Recorre el registro público y comprueba que los permisos son de cliente."""
     data = dict(**PROFILE, password=PASSWORD, confirmation=PASSWORD, is_staff=True)
-    assert client.post(reverse("accounts:signup"), data).status_code == 302
+    url = request_registration_link(client, PROFILE["email"])
+    assert not User.objects.exists()
+    assert client.post(url, {**data, "email": "otro@example.com"}).status_code == 302
     user = User.objects.get()
     assert user.email == "ana@example.com" and not user.is_staff and user.check_password(PASSWORD)
-    assert client.post(reverse("accounts:signup"), data).status_code == 200
+    assert client.post(url, data).status_code == 410
     assert User.objects.count() == 1
     assert (
         client.post(
@@ -126,11 +150,12 @@ def test_admin_pages(client):
 
 def test_signup_document_requires_digits(client):
     """El registro rechaza texto en documento y expone validación numérica en HTML."""
-    signup_html = client.get(reverse("accounts:signup")).content.decode()
+    url = request_registration_link(client, PROFILE["email"])
+    signup_html = client.get(url).content.decode()
     assert 'pattern="[0-9]+"' in signup_html
     assert 'inputmode="numeric"' in signup_html
     bad = {**PROFILE, "document": "No tiene", "password": PASSWORD, "confirmation": PASSWORD}
-    response = client.post(reverse("accounts:signup"), bad)
+    response = client.post(url, bad)
     assert response.status_code == 200
     assert not User.objects.exists()
 
@@ -148,7 +173,7 @@ def test_signup_passport_accepts_alphanumeric_and_keeps_document_as_text(client)
     bound_form = RegistrationForm(data={**passport, "confirmation": "no-coincide"})
     assert "pattern" not in bound_form.fields["document"].widget.attrs
     assert "inputmode" not in bound_form.fields["document"].widget.attrs
-    response = client.post(reverse("accounts:signup"), passport)
+    response = client.post(request_registration_link(client, passport["email"]), passport)
     assert response.status_code == 302
     account = User.objects.get(email=passport["email"])
     assert account.document_type == "PASSPORT"
