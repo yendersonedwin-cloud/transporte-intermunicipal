@@ -6,7 +6,7 @@
 {% endif %}
 <div class="auth-intro"><span class="eyebrow green">TU CUENTA VÍA ANDINA</span>
 <h1 id="auth-title">{% if screen == 'signup' %}Comienza tu aventura{% elif screen == 'login' %}¡Qué bueno verte de nuevo!{% elif screen == 'reset' %}Recupera tu contraseña{% elif screen == 'confirm' %}Crea una nueva contraseña{% else %}Cambia tu contraseña{% endif %}</h1>
-<p class="muted">{% if screen == 'signup' %}Crea tu cuenta para reservar y gestionar tus viajes.{% elif screen == 'login' %}Ingresa y continúa tu próximo viaje.{% elif screen == 'reset' %}Escribe tu correo para solicitar un enlace de recuperación.{% else %}Protege tu cuenta con una contraseña segura.{% endif %}</p></div>
+<p class="muted">{% if screen == 'signup' %}Completa tus datos. Te enviaremos un enlace para activar tu cuenta.{% elif screen == 'login' %}Ingresa y continúa tu próximo viaje.{% elif screen == 'reset' %}Escribe tu correo para solicitar un enlace de recuperación.{% else %}Protege tu cuenta con una contraseña segura.{% endif %}</p></div>
 {% if screen == 'confirm' and not validlink %}
 <div class="auth-alert" role="alert">El enlace venció o ya fue utilizado.</div><a class="pill auth-submit" href="{% url 'accounts:reset' %}">Solicitar otro enlace →</a>
 {% else %}
