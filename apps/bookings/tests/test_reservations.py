@@ -12,7 +12,8 @@ from django.utils import timezone
 from apps.accounts.models import User
 from apps.routes.models import Bus, Driver, Route, Trip
 
-from ..models import Purchase, SeatReservation
+from ..forms import PassengerForm
+from ..models import Passenger, Purchase, SeatReservation
 from ..services import SeatConflict, reserve
 
 pytestmark = pytest.mark.django_db
@@ -133,3 +134,149 @@ def test_concurrent_buyers(trip, owner):
     with ThreadPoolExecutor(max_workers=2) as pool:
         assert sorted(pool.map(attempt, [owner, other])) == ["conflict", "ok"]
     assert Purchase.objects.count() == 1
+
+
+def test_pending_list_and_cancel_web_and_api(client, owner, trip):
+    """Lista reservas pendientes vigentes con tiempo restante y permite cancelar."""
+    purchase = reserve(owner, trip.pk, [passenger(5)])
+    other = User.objects.create_user("otro2@example.com")
+    client.force_login(owner)
+
+    page = client.get("/bookings/pending/")
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert f"RESERVA #{purchase.pk}" in html
+    assert "Continuar al pago" in html
+    assert "Cancelar reserva" in html
+
+    api_list = client.get("/api/v1/purchases/pending/")
+    assert api_list.status_code == 200
+    assert len(api_list.json()) == 1
+    assert api_list.json()[0]["id"] == purchase.pk
+
+    # Otro cliente no puede cancelar ni consultar la reserva ajena.
+    client.force_login(other)
+    assert client.post(f"/bookings/purchases/{purchase.pk}/cancel/").status_code == 404
+    assert client.post(f"/api/v1/purchases/{purchase.pk}/cancel/").status_code == 404
+
+    client.force_login(owner)
+    cancelled = client.post(f"/bookings/purchases/{purchase.pk}/cancel/", follow=True)
+    assert cancelled.status_code == 200
+    purchase.refresh_from_db()
+    assert purchase.status == "CANCELLED"
+    assert client.get("/api/v1/purchases/pending/").json() == []
+
+    # Una vez cancelada, otro cliente puede tomar la misma silla.
+    new_purchase = reserve(other, trip.pk, [passenger(5)])
+    assert new_purchase.seats.get().number == 5
+
+
+def test_passenger_document_requires_digits(client, owner, trip):
+    """Rechaza documentos no numéricos tanto en el formulario web como en la API."""
+    client.force_login(owner)
+    form_page = client.post(f"/bookings/trips/{trip.pk}/seats/", {"seat": ["5"]}).content.decode()
+    assert 'pattern="[0-9]+"' in form_page
+    assert 'inputmode="numeric"' in form_page
+
+    invalid_web = client.post(
+        f"/bookings/trips/{trip.pk}/seats/",
+        {
+            "step": "reserve",
+            "seat": ["5"],
+            "seat-5-name": "Ana",
+            "seat-5-document_type": "CITIZEN_ID",
+            "seat-5-document": "No tiene",
+        },
+    )
+    assert invalid_web.status_code == 200
+    assert not Purchase.objects.exists()
+
+    invalid_api = client.post(
+        "/api/v1/purchases/",
+        {
+            "trip": trip.pk,
+            "passengers": [
+                {
+                    "number": 5,
+                    "name": "Ana",
+                    "document_type": "CITIZEN_ID",
+                    "document": "No tiene",
+                }
+            ],
+        },
+        content_type="application/json",
+    )
+    assert invalid_api.status_code == 400
+    assert not Purchase.objects.exists()
+
+
+def test_passenger_passport_and_text_document_preservation(client, owner, trip):
+    """Acepta el pasaporte alfanumérico y conserva documentos numéricos como texto."""
+    client.force_login(owner)
+
+    web_form = PassengerForm(
+        {
+            "seat-4-name": "Ana Pasajera",
+            "seat-4-document_type": "PASSPORT",
+            "seat-4-document": "AB123456",
+        },
+        prefix="seat-4",
+    )
+    assert web_form.is_valid()
+    assert "pattern" not in web_form.fields["document"].widget.attrs
+    web_response = client.post(
+        f"/bookings/trips/{trip.pk}/seats/",
+        {
+            "step": "reserve",
+            "seat": ["4"],
+            "seat-4-name": "Ana Pasajera",
+            "seat-4-document_type": "PASSPORT",
+            "seat-4-document": "AB123456",
+        },
+    )
+    assert web_response.status_code == 302
+    assert Passenger.objects.get(document_type="PASSPORT").document == "AB123456"
+
+    def api_purchase(number, document_type, document):
+        return client.post(
+            "/api/v1/purchases/",
+            {
+                "trip": trip.pk,
+                "passengers": [
+                    {
+                        "number": number,
+                        "name": "Ana Pasajera",
+                        "document_type": document_type,
+                        "document": document,
+                    }
+                ],
+            },
+            content_type="application/json",
+        )
+
+    passport_response = api_purchase(5, "PASSPORT", "CD654321")
+    assert passport_response.status_code == 201
+    assert Passenger.objects.get(document="CD654321").document == "CD654321"
+
+    zero_padded_response = api_purchase(6, "CITIZEN_ID", "00123456")
+    assert zero_padded_response.status_code == 201
+    assert Passenger.objects.get(document="00123456").document == "00123456"
+
+    rejected = api_purchase(7, "CITIZEN_ID", "AB123456")
+    assert rejected.status_code == 400
+    assert Purchase.objects.count() == 3
+
+    # La validación de dominio protege el servicio aunque se omita el formulario/API.
+    with pytest.raises(ValidationError):
+        reserve(
+            owner,
+            trip.pk,
+            [
+                {
+                    "number": 7,
+                    "name": "Cliente directo",
+                    "document_type": "CITIZEN_ID",
+                    "document": "AB123456",
+                }
+            ],
+        )

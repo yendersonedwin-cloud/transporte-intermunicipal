@@ -1,12 +1,13 @@
 {% extends 'base.html' %}{% load static %}
 {% block title %}Administración | Vía Andina{% endblock %}
-{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'routes/dispatch.css' %}?v=1">{% endblock %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'routes/dispatch.css' %}?v=2">{% endblock %}
 {% block content %}
 <div class="dispatch-shell">
   <aside class="dispatch-sidebar" aria-label="Administración">
     <div class="dispatch-brand"><span>VÍA ANDINA</span><strong>Operaciones</strong></div>
     <nav aria-label="Catálogos">
       <a href="{% url 'dispatch-board' %}#trips" data-nav="trips">Viajes</a>
+      <a href="{% url 'dispatch-board' %}#schedules" data-nav="schedules">Horarios base</a>
       <a href="{% url 'dispatch-board' %}#routes" data-nav="routes">Rutas</a>
       <a href="{% url 'dispatch-board' %}#buses" data-nav="buses">Buses</a>
       <a href="{% url 'dispatch-board' %}#drivers" data-nav="drivers">Conductores</a>
@@ -18,5 +19,5 @@
     {% block dispatch_content %}{% endblock %}
   </main>
 </div>
-<script src="{% static 'routes/dispatch.js' %}?v=1" defer></script>
+<script src="{% static 'routes/dispatch.js' %}?v=2" defer></script>
 {% endblock %}

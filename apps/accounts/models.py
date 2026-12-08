@@ -1,9 +1,12 @@
 """Identidad del comprador y permisos administrativos."""
 
 from django.contrib.auth.models import AbstractUser, BaseUserManager
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models.functions import Lower
 from django.utils.translation import gettext_lazy as _
+
+from apps.core.validators import validate_document_for_type
 
 
 class DocumentType(models.TextChoices):
@@ -58,6 +61,15 @@ class User(AbstractUser):
         """Impide duplicados incluso si dos registros llegan al mismo tiempo."""
 
         constraints = [models.UniqueConstraint(Lower("email"), name="accounts_email_lower_unique")]
+
+    def clean(self) -> None:
+        """Valida la identidad conservando el documento como texto."""
+        super().clean()
+        if self.document and self.document_type:
+            try:
+                validate_document_for_type(self.document_type, self.document)
+            except ValidationError as error:
+                raise ValidationError({"document": error.messages}) from None
 
     def get_full_name(self) -> str:
         """Devuelve el nombre registrado para la cuenta."""

@@ -11,6 +11,8 @@ from django.utils import timezone
 from apps.routes.models import Bus, Driver, Route, Trip
 from apps.routes.services import save_trip
 
+DEMO_DRIVER_DOCUMENT = "1000000003"
+
 
 class Command(BaseCommand):
     """Prepara la ruta que utiliza el equipo en la demostración."""
@@ -48,14 +50,19 @@ class Command(BaseCommand):
             },
         )
 
-        driver, driver_created = Driver.objects.get_or_create(
-            document="DEMO-001",
-            defaults={
-                "name": "Conductor de demostración",
-                "license_number": "LIC-DEMO-001",
-                "phone": "0000000000",
-            },
-        )
+        # El documento del conductor ahora es estrictamente numérico; se migra el valor anterior.
+        driver = Driver.objects.filter(document__in=[DEMO_DRIVER_DOCUMENT, "DEMO-001"]).first()
+        driver_created = driver is None
+        if driver is None:
+            driver = Driver.objects.create(
+                document=DEMO_DRIVER_DOCUMENT,
+                name="Conductor de demostración",
+                license_number="C2-12345678",
+                phone="3000000003",
+            )
+        elif driver.document != DEMO_DRIVER_DOCUMENT:
+            driver.document = DEMO_DRIVER_DOCUMENT
+            driver.save(update_fields=["document", "updated_at"])
 
         bus_action = "creado" if bus_created else "existente"
         driver_action = "creado" if driver_created else "existente"

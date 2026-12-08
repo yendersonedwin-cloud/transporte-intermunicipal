@@ -14,7 +14,7 @@ Para ingresar al panel propio usa una cuenta administrativa. Si necesitas crear 
 ## Demostración
 
 1. Abre http://127.0.0.1:8000/dispatch/ e inicia sesión como administrador.
-2. Agrega la ruta Pamplona → Cúcuta, con duración estimada de 120 minutos.
+2. Agrega la ruta Pamplona → Cúcuta, con duración estimada de 2 horas.
 3. Registra un bus de 20 sillas y un conductor con datos ficticios. Deja los recursos activos.
 4. Agrega un viaje para una fecha futura. Introduce salida y llegada como AAAA-MM-DD HH:MM:SS, por ejemplo a las 08:00:00 y 10:00:00 del mismo día. Selecciona la ruta, el bus y el conductor e indica 35000 como precio.
 5. Abre http://127.0.0.1:8000/ y busca el viaje por origen, destino y fecha. Los horarios se interpretan en America/Bogota.

@@ -41,4 +41,27 @@
 .state-expired h2{color:#70470e;}
 .state-expired p{max-width:72ch;line-height:1.6;}
 .state-expired{padding:20px 24px;}
-@media(max-width:560px){.state-expired{padding:15px;align-items:flex-start;}}
+.booking-nav-links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
+.booking-nav-links .booking-back{margin-bottom:0;}
+.trip-single-date{margin:8px 0 0;color:var(--muted);font-size:.88rem;}
+.pill.danger-outline{background:#fff;color:#a32924;border-color:#d99a94;width:100%;}
+.pill.danger-outline:hover{background:#fbe3df;color:#7f1d1d;border-color:#b42318;}
+.pending-cancel-form{margin:0;}
+.pending-list{display:grid;gap:16px;}
+.pending-card{display:grid;gap:16px;}
+.pending-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+.pending-card-head h2{margin:4px 0 6px;}
+.pending-timer-box{display:grid;gap:3px;text-align:right;background:#f4f9f6;border:1px solid #bfd8ca;border-radius:14px;padding:12px 16px;min-width:190px;}
+.pending-timer-box.is-urgent{background:#fff9ee;border-color:#e8c997;}
+.pending-timer-box.is-urgent .pending-timer-value{color:#8a4d10;}
+.pending-timer-value{font-size:1.6rem;color:var(--emerald);font-variant-numeric:tabular-nums;line-height:1.15;}
+.pending-expiry-note{color:var(--muted);font-size:.75rem;}
+.pending-card-body{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-block:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+.pending-seats{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pending-total{display:grid;gap:2px;text-align:right;}
+.pending-total strong{font-size:1.35rem;color:var(--emerald);}
+.pending-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.pending-actions .pill.danger-outline{width:auto;}
+.pending-empty{display:grid;justify-items:center;text-align:center;gap:10px;padding:36px 20px;}
+.pending-notice{background:#e6f3ea;border-color:#bdd9c5;color:var(--forest);}
+@media(max-width:560px){.state-expired{padding:15px;align-items:flex-start;}.pending-timer-box,.pending-total{text-align:left;width:100%;}.pending-actions,.pending-actions>*,.pending-actions .pill,.pending-actions .pill.danger-outline{width:100%;}}

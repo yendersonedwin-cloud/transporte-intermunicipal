@@ -63,6 +63,7 @@
 /* W2: trip details, benefits and path animation. */
 .benefits .benefit-icon { font-family: 'Material Symbols Outlined'; font-weight: normal; font-style: normal; font-size: 25px; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; direction: ltr; font-feature-settings: 'liga'; -webkit-font-smoothing: antialiased; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: var(--mint); margin-bottom: 10px; }
 .trip-times { display: flex; align-items: center; gap: clamp(12px, 3vw, 34px); margin: 12px 0; }
+.trip-date { margin: 4px 0 0; color: var(--muted); font-size: .88rem; font-weight: 600; }
 .trip-times > div { display: grid; gap: 1px; }
 .trip-times small, .trip-times time { color: var(--muted); font-size: .82rem; }
 .trip-times strong { font-size: 1.45rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
