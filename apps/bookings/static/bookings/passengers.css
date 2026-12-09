@@ -1,0 +1,49 @@
+/* Passenger information — uses shared booking tokens and layout. */
+.passenger-section-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+.passenger-counter { color:var(--forest); background:var(--mint); border-radius:999px; padding:5px 10px; font-size:.8rem; font-weight:700; }
+.passenger-progress { display:block; width:100%; height:7px; border:0; border-radius:999px; overflow:hidden; accent-color:var(--emerald); margin-bottom:18px; }
+.passenger-progress::-webkit-progress-bar { background:#e5ece6; }
+.passenger-progress::-webkit-progress-value { background:var(--emerald); transition:width .2s; }
+.passenger-progress::-moz-progress-bar { background:var(--emerald); }
+.passenger-list { display:grid; gap:12px; }
+.passenger-card { border:1px solid var(--line); border-radius:16px; background:white; min-width:0; overflow:hidden; }
+.passenger-card summary { list-style:none; display:flex; align-items:center; gap:12px; padding:15px; cursor:pointer; background:#f7f9f6; }
+.passenger-card summary::-webkit-details-marker { display:none; }
+.passenger-card summary:focus-visible { outline:3px solid var(--amber); outline-offset:-3px; }
+.passenger-card[open] summary { background:var(--mint); border-bottom:1px solid var(--line); }
+.passenger-index { display:grid; place-items:center; width:36px; height:36px; flex:none; border-radius:50%; background:white; color:var(--forest); font-weight:800; }
+.passenger-heading { flex:1; min-width:0; display:grid; gap:2px; color:var(--forest); }
+.passenger-heading small { font-size:.76rem; color:var(--muted); }
+.passenger-card .chosen-chip { font-size:.78rem; white-space:nowrap; }
+.passenger-card[open] .chosen-chip { background:white; }
+.passenger-chevron { font-size:1.4rem; line-height:1; color:var(--forest); transition:transform .2s; }
+.passenger-card[open] .passenger-chevron { transform:rotate(180deg); }
+.passenger-card[data-complete="true"] .passenger-index { background:var(--emerald); color:white; }
+.passenger-body { padding:18px; }
+.passenger-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.passenger-field { min-width:0; }
+.passenger-wide { grid-column:1/-1; }
+.passenger-field label { display:block; font-size:.88rem; font-weight:700; margin-bottom:6px; }
+.passenger-field input,.passenger-field select { width:100%; min-width:0; min-height:46px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:#f3f6f2; color:var(--ink); font:inherit; }
+.passenger-field input:focus,.passenger-field select:focus { background:white; border-color:var(--emerald); }
+.passenger-field [aria-invalid="true"] { border-color:#a52b2b; }
+.passenger-flow .errorlist { color:#992e2e; padding-left:20px; font-size:.85rem; margin:6px 0; }
+.passenger-fill,.passenger-next { background:#edf4ef; color:var(--forest); border:1px solid var(--line); border-radius:10px; padding:9px 13px; font-size:.85rem; font-weight:700; transition:background .2s; }
+.passenger-fill { margin-bottom:16px; }
+.passenger-next { margin-top:16px; }
+.passenger-fill:hover,.passenger-next:hover { background:var(--mint); }
+.passenger-times { padding:12px 0; border-bottom:1px solid var(--line); margin-bottom:8px; flex-wrap:wrap; }
+.passenger-hint { font-size:.85rem; margin:8px 0 12px; }
+@media(max-width:560px) {
+    .passenger-fields { grid-template-columns:1fr; gap:12px; }
+    .passenger-body { padding:14px; }
+    .passenger-card summary { padding:12px 9px; gap:7px; }
+    .passenger-index { width:30px; height:30px; }
+    .passenger-heading strong { font-size:.9rem; }
+    .passenger-card .chosen-chip { padding:5px 7px; }
+    .passenger-field input,.passenger-field select { font-size:16px; }
+    .passenger-fill,.passenger-next { min-height:44px; }
+    .passenger-next { width:100%; }
+    .passenger-times { gap:10px; }
+}
+@media(prefers-reduced-motion:reduce) { .passenger-flow * { transition:none!important; } }

@@ -1,0 +1,17 @@
+{% extends 'accounts/auth_base.html' %}
+{% block title %}Activación de cuenta{% endblock %}
+{% block content %}
+<div class="auth-intro">
+{% if sent %}
+<h1 id="auth-title">Revisa tu correo para activar tu cuenta</h1>
+<p>Enviamos un enlace válido durante 30 minutos. Revisa también la carpeta de spam.</p>
+{% elif activated %}
+<h1 id="auth-title">Cuenta activada</h1>
+<p>Ya puedes iniciar sesión con tu correo y contraseña.</p>
+{% else %}
+<h1 id="auth-title">Este enlace ya no está disponible</h1>
+<p>Si ya activaste tu cuenta, puedes ingresar. Si el enlace venció, vuelve a registrarte.</p>
+<a href="{% url 'accounts:signup' %}">Volver al registro</a>
+{% endif %}
+</div><a class="pill auth-submit" href="{% url 'accounts:login' %}">Iniciar sesión</a>
+{% endblock %}

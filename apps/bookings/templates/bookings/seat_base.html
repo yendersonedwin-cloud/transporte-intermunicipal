@@ -1,0 +1,32 @@
+
+{% extends 'base.html' %}
+{% load static %}
+
+{% block styles %}
+
+    <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&display=swap"
+    >
+
+    <link
+        rel="stylesheet"
+        href="{% static 'bookings/seat-picker.css' %}?v=5"
+    >
+
+{% endblock %}
+
+{% block content %}
+
+    <div class="scenic-background scenic-medium">
+
+        <div class="site-wrap booking-flow">
+
+            {% block booking_content %}
+            {% endblock %}
+
+        </div>
+
+    </div>
+
+{% endblock %}

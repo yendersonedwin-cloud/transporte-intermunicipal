@@ -17,6 +17,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "apps.core",
+    "apps.accounts",
+    "apps.routes",
+    "apps.bookings",
+    "apps.payments",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -64,4 +68,39 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "apps.core.pagination.StandardPagination",
     "PAGE_SIZE": 20,
+}
+
+AUTH_USER_MODEL = "accounts.User"
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "accounts:home"
+LOGOUT_REDIRECT_URL = "accounts:login"
+PASSWORD_RESET_TIMEOUT = 3600
+REST_FRAMEWORK["DEFAULT_AUTHENTICATION_CLASSES"] = [
+    "rest_framework.authentication.SessionAuthentication",
+    "rest_framework_simplejwt.authentication.JWTAuthentication",
+]
+
+FAKE_REJECT_METHODS = env.list("FAKE_REJECT_METHODS", default=[])
+
+# Configuración de Celery.
+CELERY_BROKER_URL = env.str(
+    "CELERY_BROKER_URL",
+    default="redis://localhost:6379/0",
+)
+
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_ENABLE_UTC = True
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+
+RESERVATION_EXPIRATION_INTERVAL_SECONDS = env.int(
+    "RESERVATION_EXPIRATION_INTERVAL_SECONDS",
+    default=30,
+)
+
+CELERY_BEAT_SCHEDULE = {
+    "expire-pending-reservations": {
+        "task": "apps.bookings.tasks.expire_pending_reservations",
+        "schedule": RESERVATION_EXPIRATION_INTERVAL_SECONDS,
+    },
 }

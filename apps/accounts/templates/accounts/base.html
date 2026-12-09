@@ -1,0 +1,13 @@
+{% load i18n %}
+<!DOCTYPE html><html lang="es-CO"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% translate "Mi cuenta" %} | Vía Andina</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f9;color:#172e45;font:1rem/1.5 system-ui,sans-serif}
+header{background:#112849;color:white;padding:1rem max(5vw,1rem);font-weight:700;font-size:1.3rem}
+main{width:min(92%,31rem);margin:3rem auto;background:white;padding:clamp(1rem,4vw,2.5rem);border:1px solid #d9e1e7;border-radius:1rem}
+h1{line-height:1.2;margin-top:0}label{display:block;font-weight:600}
+input,select{width:100%;font:inherit;padding:.55rem;border:1px solid #758294;border-radius:.35rem}
+button{background:#006c64;color:white;font:inherit;font-weight:600;border:0;padding:.65rem 1rem;border-radius:.4rem;cursor:pointer}
+a{color:#005f59}.errorlist{color:#922c22}
+</style></head><body><header>Vía Andina</header><main>{% block content %}{% endblock %}</main></body></html>

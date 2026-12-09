@@ -1,0 +1,32 @@
+{% extends 'bookings/seat_base.html' %}
+{% load static %}
+{% block styles %}{{ block.super }}<link rel="stylesheet" href="{% static 'bookings/tickets.css' %}?v=1">{% endblock %}
+{% block title %}Mis tiquetes · Vía Andina{% endblock %}
+{% block booking_content %}
+{% now 'U' as now_epoch %}
+<section class="va-tickets" id="va-tickets">
+<header class="vt-heading"><div><span class="eyebrow green">CADA VIAJE, UNA NUEVA HISTORIA</span><h1>Mis tiquetes</h1><p>Consulta y administra tus viajes en un solo lugar.</p></div><a class="pill" href="{% url 'trip-search' %}">+ Comprar nuevo tiquete</a></header>
+{% if messages %}{% for message in messages %}<p class="vt-notice" role="status">{{ message }}</p>{% endfor %}{% endif %}
+{% if tickets %}
+<nav class="vt-filters" aria-label="Filtrar tiquetes" hidden>
+<button type="button" data-filter="upcoming" aria-pressed="true">Próximos viajes <span data-count="upcoming"></span></button>
+<button type="button" data-filter="past" aria-pressed="false">Historial <span data-count="past"></span></button>
+<button type="button" data-filter="cancelled" aria-pressed="false">Cancelados <span data-count="cancelled"></span></button>
+</nav>
+<div class="vt-grid">
+{% for ticket in tickets %}{% with seat=ticket.reservation trip=ticket.reservation.trip %}{% with departure=trip.departure|date:'U' %}
+<article class="vt-ticket" data-ticket data-category="{% if ticket.cancellation %}cancelled{% elif departure|add:'0' <= now_epoch|add:'0' %}past{% else %}upcoming{% endif %}">
+<header class="vt-ticket-head"><span class="material-symbols-outlined" aria-hidden="true">confirmation_number</span><div><strong>Vía Andina</strong><small>Tiquete #{{ ticket.pk }} · Reserva #{{ seat.purchase_id }}</small></div><span class="vt-status {% if ticket.cancellation or trip.cancelled %}vt-status-cancelled{% endif %}">{% if ticket.cancellation %}Cancelado{% elif trip.cancelled %}Viaje cancelado{% elif departure|add:'0' <= now_epoch|add:'0' %}Salida pasada{% else %}Confirmado{% endif %}</span></header>
+<div class="vt-body">
+<div class="vt-route"><div><small>ORIGEN</small><h2>{{ trip.route.origin }}</h2><strong>{{ trip.departure|date:'H:i' }}</strong><small>{{ trip.departure|date:'d/m/Y' }}</small></div><div class="vt-route-icon"><span class="material-symbols-outlined" aria-hidden="true">directions_bus</span><small>{{ trip.route.duration_display }}</small><span aria-hidden="true">⟶</span></div><div><small>DESTINO</small><h2>{{ trip.route.destination }}</h2><strong>{{ trip.arrival|date:'H:i' }}</strong>{% if trip.arrival|date:'d/m/Y' != trip.departure|date:'d/m/Y' %}<small>{{ trip.arrival|date:'d/m/Y' }}</small>{% endif %}</div></div>
+<div class="vt-passenger"><span class="material-symbols-outlined" aria-hidden="true">person</span><div><small>Pasajero</small><strong>{{ seat.passenger.name }}</strong></div><span class="vt-seat">Silla {{ seat.number }}</span></div>
+</div><div class="vt-perforation" aria-hidden="true"></div>
+<footer class="vt-ticket-foot"><div><small>Valor del tiquete</small><strong class="vt-price">${{ seat.price|floatformat:'-2g' }} COP</strong></div>
+{% if ticket.cancellation %}<div class="vt-refund"><small>Reembolso · {{ ticket.cancellation.percentage }} %</small><strong>${{ ticket.cancellation.refund.amount|default:'0'|floatformat:'-2g' }} COP</strong></div>{% elif departure|add:'0' > now_epoch|add:'0' %}<a class="vt-outline" href="{% url 'payment-cancel' ticket.pk %}">Cancelar tiquete</a>{% else %}<a class="vt-outline" href="{% url 'trip-search' %}">Buscar otro viaje</a>{% endif %}</footer>
+</article>{% endwith %}{% endwith %}{% endfor %}
+</div>
+<div class="vt-empty" id="vt-filter-empty" hidden><span class="material-symbols-outlined" aria-hidden="true">confirmation_number</span><h2 id="vt-empty-title">No hay tiquetes en esta categoría</h2><p>Consulta las demás categorías o encuentra tu próximo viaje.</p><a class="pill" href="{% url 'trip-search' %}">Buscar viajes</a></div>
+{% else %}<div class="vt-empty"><span class="material-symbols-outlined" aria-hidden="true">confirmation_number</span><h2>Tu próxima aventura comienza aquí</h2><p>Todavía no tienes tiquetes. Encuentra una ruta y reserva tu próxima salida.</p><a class="pill" href="{% url 'trip-search' %}">Buscar viajes disponibles</a></div>{% endif %}
+</section>
+{% endblock %}
+{% block scripts %}{{ block.super }}<script defer src="{% static 'bookings/tickets.js' %}?v=1"></script>{% endblock %}

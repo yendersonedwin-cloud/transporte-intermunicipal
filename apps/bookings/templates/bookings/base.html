@@ -1,0 +1,6 @@
+{% load i18n static %}
+<!doctype html><html lang="es-CO"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}{% translate "Reservar sillas" %}{% endblock %} · Vía Andina</title>
+<link rel="stylesheet" href="{% static 'bookings/booking.css' %}"></head>
+<body><header><nav><strong>▰ &nbsp;Vía Andina</strong><a href="{% url 'trip-search' %}">{% translate "Buscar viajes" %}</a><a href="{% url 'payment-tickets' %}">{% translate "Mis tiquetes" %}</a> <a href="{% url 'accounts:home' %}">{{ user.name|default:user.email }}</a></nav></header>
+<main>{% block content %}{% endblock %}</main></body></html>

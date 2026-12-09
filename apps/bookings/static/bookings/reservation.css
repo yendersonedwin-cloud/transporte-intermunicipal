@@ -1,0 +1,67 @@
+/* Reservation status and countdown; shared booking styles are inherited. */
+.reservation-timer,.reservation-state{margin-bottom:24px; border-color:#bfd8ca; background:#fff;}
+.timer-top,.timer-info,.reservation-state{display:flex;align-items:center;gap:14px;}
+.timer-top{justify-content:space-between;flex-wrap:wrap;}
+.timer-info{flex:1;min-width:0;}
+.timer-info p,.reservation-state p{margin:0;color:var(--muted);font-size:.9rem;}
+.reservation-icon{display:grid;place-items:center;flex:0 0 48px;height:48px;background:var(--mint);color:var(--forest);border-radius:14px;font-size:27px;}
+#timer{color:var(--emerald);font-size:clamp(1.6rem,4vw,2.75rem);font-variant-numeric:tabular-nums;line-height:1.2;}
+#reservation-progress{display:block;width:100%;height:9px;margin-top:18px;border:0;border-radius:20px;overflow:hidden;background:#e4ebe6;color:var(--emerald);accent-color:var(--emerald);}
+#reservation-progress::-webkit-progress-bar{background:#e4ebe6;border-radius:20px;}
+#reservation-progress::-webkit-progress-value{background:var(--emerald);border-radius:20px;transition:width .5s linear;}
+#reservation-progress::-moz-progress-bar{background:var(--emerald);border-radius:20px;}
+.timer-expiry{font-size:.78rem;color:var(--muted);margin:9px 0 0;}
+.reservation-timer.is-urgent,.state-expired{background:#fff9ee;border-color:#e8c997;}
+.is-urgent #timer,.state-expired .reservation-icon{color:#8a4d10;}
+.is-urgent .reservation-icon,.state-expired .reservation-icon{background:#ffebcc;}
+.is-urgent #reservation-progress{accent-color:#b76c13;}
+.is-urgent #reservation-progress::-webkit-progress-value{background:#b76c13;}
+.is-urgent #reservation-progress::-moz-progress-bar{background:#b76c13;}
+.state-rejected{background:#fff6f4;border-color:#ebc5bf;}
+.state-rejected .reservation-icon{background:#fbe3df;color:#a32924;}
+.reservation-route{margin-top:8px!important;overflow-wrap:anywhere;}
+.reservation-times{justify-content:space-between;gap:14px;padding-block:18px;border-bottom:1px solid var(--line);}
+.reservation-passengers-title{margin:22px 0 12px;color:var(--forest);}
+.reservation-passengers{display:grid;gap:8px;}
+.reservation-passenger{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:#f6f9f6;border-radius:12px;padding:12px;}
+.reservation-passenger>.material-symbols-outlined{color:var(--emerald);flex-shrink:0;}
+.reservation-passenger-name{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere;}
+.reservation-passenger-name small{color:var(--muted);font-size:.76rem;}
+.reservation-passenger .chosen-chip{white-space:nowrap;font-size:.8rem;}
+.reservation-badge{font-size:.75rem;padding:5px 10px;border-radius:999px;background:#edf2ee;color:var(--forest);}
+.status-pending,.status-expired{background:#fff0d7;color:#805018;}
+.status-confirmed{background:var(--mint);color:var(--forest);}
+.status-rejected{background:#fbe3df;color:#982b24;}
+.reservation-price{font-size:.82rem;color:var(--muted);padding-block:5px;}
+.reservation-actions{display:grid;gap:10px;margin-top:14px;}
+.reservation-actions .pill{text-align:center;white-space:normal;}
+@media(max-width:560px){.reservation-timer,.reservation-state{margin-bottom:16px;}.timer-top{gap:10px;}.timer-info{flex-basis:100%;}.reservation-icon{flex-basis:36px;height:36px;font-size:22px;}.timer-top #timer{margin-left:auto;}.reservation-times{gap:8px;}.reservation-times small{font-size:.69rem;}.reservation-times strong{font-size:1.2rem;}.reservation-passenger{padding:9px;gap:7px;}.reservation-passenger-name{font-size:.85rem;}.reservation-badge{font-size:.7rem;}}
+@media(prefers-reduced-motion:reduce){#reservation-progress::-webkit-progress-value{transition:none;}}
+
+.state-expired h2{color:#70470e;}
+.state-expired p{max-width:72ch;line-height:1.6;}
+.state-expired{padding:20px 24px;}
+.booking-nav-links{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;}
+.booking-nav-links .booking-back{margin-bottom:0;}
+.trip-single-date{margin:8px 0 0;color:var(--muted);font-size:.88rem;}
+.pill.danger-outline{background:#fff;color:#a32924;border-color:#d99a94;width:100%;}
+.pill.danger-outline:hover{background:#fbe3df;color:#7f1d1d;border-color:#b42318;}
+.pending-cancel-form{margin:0;}
+.pending-list{display:grid;gap:16px;}
+.pending-card{display:grid;gap:16px;}
+.pending-card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;}
+.pending-card-head h2{margin:4px 0 6px;}
+.pending-timer-box{display:grid;gap:3px;text-align:right;background:#f4f9f6;border:1px solid #bfd8ca;border-radius:14px;padding:12px 16px;min-width:190px;}
+.pending-timer-box.is-urgent{background:#fff9ee;border-color:#e8c997;}
+.pending-timer-box.is-urgent .pending-timer-value{color:#8a4d10;}
+.pending-timer-value{font-size:1.6rem;color:var(--emerald);font-variant-numeric:tabular-nums;line-height:1.15;}
+.pending-expiry-note{color:var(--muted);font-size:.75rem;}
+.pending-card-body{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;padding-block:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+.pending-seats{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.pending-total{display:grid;gap:2px;text-align:right;}
+.pending-total strong{font-size:1.35rem;color:var(--emerald);}
+.pending-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.pending-actions .pill.danger-outline{width:auto;}
+.pending-empty{display:grid;justify-items:center;text-align:center;gap:10px;padding:36px 20px;}
+.pending-notice{background:#e6f3ea;border-color:#bdd9c5;color:var(--forest);}
+@media(max-width:560px){.state-expired{padding:15px;align-items:flex-start;}.pending-timer-box,.pending-total{text-align:left;width:100%;}.pending-actions,.pending-actions>*,.pending-actions .pill,.pending-actions .pill.danger-outline{width:100%;}}

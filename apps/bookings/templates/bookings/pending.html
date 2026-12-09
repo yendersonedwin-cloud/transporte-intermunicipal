@@ -1,0 +1,78 @@
+{% extends 'bookings/seat_base.html' %}
+{% load static l10n %}
+{% block title %}Mis reservas pendientes · Vía Andina{% endblock %}
+{% block styles %}
+{{ block.super }}
+<link rel="stylesheet" href="{% static 'bookings/reservation.css' %}?v=3">
+{% endblock %}
+{% block booking_content %}
+<a class="booking-back" href="{% url 'trip-search' %}#results">← Buscar viajes</a>
+<div class="booking-heading reservation-heading">
+    <span class="eyebrow green">TUS RESERVAS ACTIVAS</span>
+    <h1>Mis reservas pendientes</h1>
+    <p class="muted">Retoma el pago antes del vencimiento original o cancela para liberar tus sillas.</p>
+</div>
+{% if messages %}
+    {% for message in messages %}
+        <div class="booking-alert pending-notice" role="status">{{ message }}</div>
+    {% endfor %}
+{% endif %}
+{% if items %}
+    <div class="pending-list">
+        {% for item in items %}
+            {% with purchase=item.purchase %}
+            <article class="booking-panel pending-card" data-countdown-card data-seconds="{{ item.seconds|unlocalize }}" data-expires="{{ purchase.expires_at|date:'U' }}">
+                <div class="pending-card-head">
+                    <div>
+                        <span class="eyebrow green">RESERVA #{{ purchase.pk }}</span>
+                        <h2>{{ purchase.trip.route }}</h2>
+                        <p class="muted">
+                            Fecha del viaje: <strong>{{ purchase.trip.departure|date:'d/m/Y' }}</strong> ·
+                            Salida <strong>{{ purchase.trip.departure|date:'H:i' }}</strong> →
+                            Llegada{% if purchase.trip.arrival|date:'d/m/Y' != purchase.trip.departure|date:'d/m/Y' %} {{ purchase.trip.arrival|date:'d/m/Y' }}{% endif %} <strong>{{ purchase.trip.arrival|date:'H:i' }}</strong>
+                        </p>
+                    </div>
+                    <div class="pending-timer-box" data-countdown-box>
+                        <small>Tiempo restante</small>
+                        <strong class="pending-timer-value" data-countdown-value role="timer" aria-live="off">Hasta {{ purchase.expires_at|date:'H:i:s' }}</strong>
+                        <small class="pending-expiry-note">Vence el {{ purchase.expires_at|date:'d/m/Y' }} a las {{ purchase.expires_at|date:'H:i:s' }}</small>
+                    </div>
+                </div>
+                <div class="pending-card-body">
+                    <div class="pending-seats">
+                        <span class="muted">Pasajeros ({{ purchase.seats.all|length }}):</span>
+                        {% for seat in purchase.seats.all %}
+                            <span class="chosen-chip">Silla {{ seat.number }} · {{ seat.passenger.name }}</span>
+                        {% endfor %}
+                    </div>
+                    <div class="pending-total">
+                        <small>Total a pagar</small>
+                        <strong>${{ purchase.total|floatformat:'-2g' }} COP</strong>
+                    </div>
+                </div>
+                <div class="pending-actions">
+                    <a class="pill" data-pay-link href="{% url 'payment-checkout' purchase.pk %}">Continuar al pago →</a>
+                    <a class="pill outline" href="{% url 'booking-detail' purchase.pk %}">Ver detalle</a>
+                    <form method="post" action="{% url 'booking-cancel' purchase.pk %}" class="pending-cancel-form">
+                        {% csrf_token %}
+                        <input type="hidden" name="next" value="{% url 'booking-pending-list' %}">
+                        <button type="submit" class="pill danger-outline">Cancelar reserva</button>
+                    </form>
+                </div>
+            </article>
+            {% endwith %}
+        {% endfor %}
+    </div>
+{% else %}
+    <section class="booking-panel pending-empty">
+        <span class="material-symbols-outlined reservation-icon" aria-hidden="true">schedule</span>
+        <h2>No tienes reservas pendientes</h2>
+        <p class="muted">Cuando reserves una o más sillas tendrás hasta 10 minutos para completar el pago.</p>
+        <a class="pill" href="{% url 'trip-search' %}#results">Buscar viajes →</a>
+    </section>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+{{ block.super }}
+<script defer src="{% static 'bookings/timer.js' %}?v=3"></script>
+{% endblock %}

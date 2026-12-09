@@ -1,0 +1,28 @@
+{% extends 'routes/dispatch_base.html' %}
+{% block dispatch_content %}
+<header class="dispatch-heading"><span class="dispatch-eyebrow">CENTRO DE OPERACIONES</span><h1>Rutas y despachos</h1><p>Administra la programación y los recursos de transporte.</p></header>
+<div class="dispatch-metrics">
+{% for key,label,rows in groups %}<a class="dispatch-metric" href="#{{ key }}"><span>{{ label|capfirst }} registrados</span><strong>{{ rows|length }}</strong><small>Consultar catálogo →</small></a>{% endfor %}
+</div>
+{% for key,label,rows in groups %}
+<section id="{{ key }}" class="dispatch-panel" data-catalog="{{ key }}">
+ <div class="dispatch-panel-head"><div><span class="dispatch-eyebrow">CATÁLOGO</span><h2>{{ label|capfirst }}</h2><p>{{ rows|length }} registros</p></div><a class="dispatch-button primary" href="{% url 'dispatch-create' key %}">{% if key == 'trips' %}+ Programar viaje{% elif key == 'schedules' %}+ Agregar horario base{% else %}+ Agregar registro{% endif %}</a></div>
+ <div class="dispatch-tools"><label for="filter-{{ key }}">Buscar en {{ label }}</label><input type="search" id="filter-{{ key }}" data-filter placeholder="Buscar por los datos del catálogo…" autocomplete="off"><p data-count aria-live="polite"></p></div>
+ <div class="dispatch-table-wrap"><table class="dispatch-table"><thead><tr>
+ {% if key == 'trips' %}<th>Ruta</th><th>Fecha y horario (24 h)</th><th>Bus / conductor</th><th>Tarifa COP</th><th>Estado</th>
+ {% elif key == 'schedules' %}<th>Ruta</th><th>Horario diario (24 h)</th><th>Bus / conductor</th><th>Tarifa COP</th><th>Estado</th>
+ {% elif key == 'routes' %}<th>Origen</th><th>Destino</th><th>Duración</th><th>Estado</th>
+ {% elif key == 'buses' %}<th>Placa</th><th>Modelo</th><th>Capacidad</th><th>Estado</th>
+ {% else %}<th>Nombre</th><th>Documento</th><th>Licencia de conducción</th><th>Teléfono</th><th>Estado</th>{% endif %}<th>Acción</th></tr></thead><tbody>
+ {% for row in rows %}<tr data-record>
+ {% if key == 'trips' %}<td><strong>{{ row.route }}</strong>{% if row.schedule %}<small>Horario base: {{ row.schedule.departure_time|time:'H:i' }} → {{ row.schedule.arrival_time|time:'H:i' }}</small>{% endif %}</td><td><strong>{{ row.departure|date:'d/m/Y' }}</strong><small>{{ row.departure|date:'H:i' }} → {{ row.arrival|date:'H:i' }}{% if row.arrival|date:'d/m/Y' != row.departure|date:'d/m/Y' %} ({{ row.arrival|date:'d/m/Y' }}){% endif %}</small></td><td>{{ row.bus }}<small>{{ row.driver }}</small></td><td>${{ row.price|floatformat:'2g' }}</td><td>{% if row.cancelled %}<span class="dispatch-status inactive">Cancelado</span>{% else %}<span class="dispatch-status">No cancelado</span>{% endif %}</td>
+ {% elif key == 'schedules' %}<td><strong>{{ row.route }}</strong></td><td><strong>{{ row.departure_time|time:'H:i' }} → {{ row.arrival_time|time:'H:i' }}</strong><small>Trayecto diario ({{ row.route.duration_display }})</small></td><td>{{ row.bus }}<small>{{ row.driver }}</small></td><td>${{ row.price|floatformat:'2g' }}</td>
+ {% elif key == 'routes' %}<td><strong>{{ row.origin }}</strong></td><td>{{ row.destination }}</td><td>{{ row.duration_display }}</td>
+ {% elif key == 'buses' %}<td><strong>{{ row.plate }}</strong></td><td>{{ row.model }}</td><td>{{ row.capacity }} sillas</td>
+ {% else %}<td><strong>{{ row.name }}</strong></td><td>{{ row.document }}</td><td>{{ row.license_number }}</td><td>{{ row.phone }}</td>{% endif %}
+ {% if key != 'trips' %}<td>{% if row.active %}<span class="dispatch-status">Activo</span>{% else %}<span class="dispatch-status inactive">Inactivo</span>{% endif %}</td>{% endif %}
+ <td><div class="dispatch-row-actions">{% if key == 'schedules' %}<a class="dispatch-button primary" href="{% url 'dispatch-schedule-assign' row.pk %}">Programar días</a>{% endif %}<a class="dispatch-button secondary" href="{% url 'dispatch-edit' key row.pk %}">Editar</a></div></td></tr>
+ {% empty %}<tr><td colspan="6" class="dispatch-empty">Todavía no hay registros en este catálogo.</td></tr>{% endfor %}
+ </tbody></table></div><p class="dispatch-empty" data-no-results hidden>No encontramos registros que coincidan con tu búsqueda.</p>
+</section>{% endfor %}
+{% endblock %}

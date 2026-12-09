@@ -1,0 +1,999 @@
+
+/* ========================================
+   BOOKING FLOW
+   ======================================== */
+
+.booking-flow {
+    padding-block: 28px 56px;
+    max-width: 1120px;
+}
+
+.booking-back {
+    display: inline-block;
+    font-size: 0.9rem;
+    font-weight: 700;
+    text-decoration: none;
+    margin-bottom: 18px;
+}
+
+.booking-back:hover {
+    color: var(--forest);
+}
+
+
+/* ========================================
+   BOOKING PROGRESS
+   ======================================== */
+/* ========================================
+   BOOKING PROGRESS
+   ======================================== */
+
+.booking-progress {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+
+    padding: 8px;
+    margin-bottom: 22px;
+
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid #dbe6de;
+    border-radius: 16px;
+
+    box-shadow: 0 4px 14px rgba(8, 69, 54, 0.05);
+    backdrop-filter: blur(10px);
+
+    max-width: 1120px;
+}
+
+.booking-progress span {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 4px;
+
+    padding: 10px 8px;
+
+    background: #f4f6f4;
+    color: #68756e;
+
+    border: 1px solid #dce3dd;
+    border-radius: 10px;
+
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: center;
+    line-height: 1.2;
+
+    min-height: 58px;
+
+    transition:
+        background 0.25s ease,
+        border-color 0.25s ease,
+        box-shadow 0.25s ease;
+}
+
+.booking-progress .done {
+    background: #dff0e8;
+    color: #084536;
+    border-color: #a8d0bc;
+}
+
+.booking-progress .done::before {
+    content: "✓";
+
+    display: grid;
+    place-items: center;
+
+    width: 20px;
+    height: 20px;
+
+    background: #0d6e4e;
+    color: white;
+
+    border-radius: 50%;
+
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.booking-progress [aria-current="step"] {
+    background: linear-gradient(135deg, #0d6e4e, #084536);
+    color: #ffffff;
+    border-color: #0d6e4e;
+    box-shadow: 0 3px 10px rgba(13, 110, 78, 0.16);
+}
+
+.booking-progress span:not(.done)::before {
+    content: "";
+
+    display: block;
+
+    width: 20px;
+    height: 20px;
+
+    border: 2px solid #b4c2b8;
+    border-radius: 50%;
+}
+
+.booking-progress [aria-current="step"]::before {
+    border-color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.16);
+}
+
+@media (max-width: 560px) {
+    .booking-progress {
+        gap: 5px;
+        padding: 6px;
+        margin-bottom: 18px;
+        border-radius: 12px;
+    }
+
+    .booking-progress span {
+        padding: 8px 4px;
+        font-size: 0.7rem;
+        min-height: 52px;
+        border-radius: 8px;
+        gap: 4px;
+    }
+
+    .booking-progress .done::before,
+    .booking-progress span:not(.done)::before {
+        width: 18px;
+        height: 18px;
+    }
+}
+
+
+
+/* ========================================
+   PAGE HEADING
+   ======================================== */
+
+.booking-heading h1 {
+    font-size: clamp(1.8rem, 4vw, 3rem);
+    color: var(--forest);
+    margin: 6px 0;
+}
+
+.booking-heading p {
+    margin: 0 0 20px;
+}
+
+
+/* ========================================
+   TRIP INFORMATION
+   ======================================== */
+
+.booking-trip,
+.booking-panel {
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: 22px;
+    box-shadow: 0 8px 28px #0845360a;
+}
+
+.booking-trip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 20px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+}
+
+.booking-trip h2 {
+    font-size: 1.35rem;
+    margin: 4px 0;
+}
+
+.booking-times {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+}
+
+.booking-times div {
+    display: grid;
+    gap: 2px;
+}
+
+.booking-times small {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+
+.booking-times strong {
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.booking-capacity {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: var(--mint);
+    color: var(--forest);
+    border-radius: 12px;
+    padding: 10px 14px;
+    font-size: 0.85rem;
+}
+
+
+/* ========================================
+   ALERTS
+   ======================================== */
+
+.booking-alert {
+    background: #fff1df;
+    color: #783e08;
+    border: 1px solid #e9c99e;
+    border-radius: 14px;
+    padding: 14px;
+    margin-bottom: 18px;
+}
+
+
+/* ========================================
+   MAIN LAYOUT
+   ======================================== */
+
+.booking-columns {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1.35fr)
+        minmax(0, 1fr);
+
+    gap: 24px;
+    align-items: start;
+}
+
+.booking-panel {
+    padding: 24px;
+    min-width: 0;
+}
+
+.booking-panel h2 {
+    font-size: 1.3rem;
+    color: var(--forest);
+    margin: 0 0 6px;
+}
+
+.map-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: start;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.map-heading p {
+    font-size: 0.9rem;
+    margin-bottom: 12px;
+}
+
+.availability {
+    font-size: 0.8rem;
+    background: var(--mint);
+    color: var(--forest);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-weight: 700;
+}
+
+
+/* ========================================
+   SEAT LEGEND
+   ======================================== */
+
+.seat-legend {
+    display: grid;
+    grid-template-columns: repeat(2, max-content);
+    gap: 8px 20px;
+    margin: 8px 0 20px;
+    justify-content: center;
+}
+
+.seat-legend span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+}
+
+.seat-legend i {
+    display: block;
+    width: 19px;
+    height: 19px;
+    border: 1px solid #9eaea5;
+    border-radius: 5px;
+    flex-shrink: 0;
+}
+
+.legend-free {
+    background: white;
+}
+
+.legend-selected {
+    background: var(--emerald);
+}
+
+.legend-held {
+    background: #ffe4b8;
+}
+
+.legend-sold {
+    background: #d9dfdc;
+}
+
+
+/* ========================================
+   BUS INTERIOR
+   ======================================== */
+
+.bus-stage {
+    background: linear-gradient(
+        145deg,
+        #eaf3ed,
+        #f7f9f6
+    );
+
+    border-radius: 18px;
+    padding: 22px 12px;
+    display: flex;
+    justify-content: center;
+}
+
+.bus-vehicle {
+    position: relative;
+    width: 100%;
+    max-width: 330px;
+
+    background: #fdfefd;
+    border: 3px solid #b8cec2;
+    border-radius: 44px 44px 24px 24px;
+
+    padding: 14px 16px;
+    box-shadow: 0 9px 22px #08453612;
+}
+
+.bus-windshield {
+    height: 16px;
+    background: #c8e2d5;
+    border: 1px solid #b8cec2;
+    border-radius: 30px 30px 5px 5px;
+    margin: 0 8px 12px;
+}
+
+
+/* ========================================
+   DRIVER AND ENTRANCE
+   ======================================== */
+
+.bus-cab {
+    display: grid;
+    grid-template-columns:
+        minmax(0, 1fr)
+        minmax(0, 1fr)
+        minmax(0, 1fr);
+
+    align-items: center;
+    justify-items: center;
+
+    gap: 8px;
+
+    border-bottom: 1px dashed #b8cec2;
+
+    padding: 8px 0 16px;
+    margin-bottom: 12px;
+
+    color: var(--muted);
+}
+
+.cab-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+
+    gap: 5px;
+    min-width: 0;
+}
+
+.steering-icon {
+    display: block;
+
+    width: 34px;
+    height: 34px;
+
+    flex-shrink: 0;
+
+    color: var(--forest);
+}
+
+.entrance-icon {
+    display: block;
+
+    width: 29px;
+    height: 29px;
+
+    flex-shrink: 0;
+
+    color: var(--forest);
+}
+
+.bus-cab small {
+    font-size: 0.7rem;
+    line-height: 1.3;
+    text-align: center;
+}
+
+.cab-front {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+
+/* ========================================
+   SEAT GRID
+   ======================================== */
+
+.seat-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr))
+        minmax(12px, 0.45fr)
+        repeat(2, minmax(0, 1fr));
+
+    gap: 10px 7px;
+}
+
+.seat-columns {
+    margin-bottom: 7px;
+    text-align: center;
+}
+
+.seat-columns small {
+    font-size: 0.59rem;
+    color: var(--muted);
+}
+
+.bus-seat:nth-child(4n + 1) {
+    grid-column: 1;
+}
+
+.bus-seat:nth-child(4n + 3) {
+    grid-column: 4;
+}
+
+.bus-seat {
+    position: relative;
+    cursor: pointer;
+    min-width: 0;
+    margin: 0;
+}
+
+.bus-seat input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+
+/* ========================================
+   SEAT APPEARANCE
+   ======================================== */
+
+.seat-face {
+    position: relative;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+
+    min-height: 48px;
+    padding: 4px 5px 9px;
+
+    border: 1.5px solid #9fb3a6;
+    border-radius: 10px 10px 7px 7px;
+
+    background: white;
+    color: var(--forest);
+
+    font-size: 0.95rem;
+    font-weight: 700;
+
+    box-shadow: inset 0 -5px 0 #dfe8e1;
+
+    transition:
+        background 0.18s ease,
+        transform 0.18s ease,
+        box-shadow 0.18s ease,
+        border-color 0.18s ease;
+}
+
+.seat-face::before,
+.seat-face::after {
+    content: "";
+
+    position: absolute;
+
+    width: 3px;
+    height: 20px;
+
+    background: currentColor;
+    opacity: 0.28;
+
+    bottom: 7px;
+    border-radius: 2px;
+}
+
+.seat-face::before {
+    left: 3px;
+}
+
+.seat-face::after {
+    right: 3px;
+}
+
+
+/* ========================================
+   SEAT STATES
+   ======================================== */
+
+.bus-seat.FREE:hover
+input:not(:disabled):not(:checked) + .seat-face {
+    transform: translateY(-2px);
+    border-color: var(--emerald);
+    background: var(--mint);
+}
+
+.bus-seat input:checked + .seat-face {
+    background: var(--emerald);
+    color: white;
+    border-color: var(--forest);
+    box-shadow: inset 0 -5px 0 #084536;
+}
+
+.bus-seat input:focus-visible + .seat-face {
+    outline: 3px solid var(--amber);
+    outline-offset: 2px;
+}
+
+.bus-seat.HELD .seat-face {
+    background: #ffe4b8;
+    color: #714513;
+    border-color: #d4ad70;
+    box-shadow: inset 0 -5px 0 #efca91;
+}
+
+.bus-seat.SOLD .seat-face {
+    background: #d9dfdc;
+    color: #45514b;
+    border-color: #aab5af;
+    box-shadow: inset 0 -5px 0 #c1cac4;
+}
+
+.bus-seat.HELD,
+.bus-seat.SOLD,
+.bus-seat.FREE:has(input:disabled) {
+    cursor: not-allowed;
+}
+
+.bus-seat.FREE input:disabled + .seat-face {
+    opacity: 0.55;
+}
+
+
+/* ========================================
+   BUS REAR
+   ======================================== */
+
+.bus-rear {
+    text-align: center;
+    color: var(--muted);
+    font-size: 0.72rem;
+
+    border-top: 1px dashed #b8cec2;
+
+    padding-top: 12px;
+    margin-top: 16px;
+}
+
+.map-note {
+    text-align: center;
+    font-size: 0.75rem;
+    color: var(--muted);
+    margin: 12px 0 0;
+}
+
+
+/* ========================================
+   BOOKING SUMMARY
+   ======================================== */
+
+.booking-summary {
+    position: sticky;
+    top: 100px;
+}
+
+.booking-summary h2 {
+    margin-top: 6px;
+}
+
+.summary-route {
+    font-weight: 700;
+    color: var(--forest);
+    margin-bottom: 20px;
+}
+
+.summary-line,
+.booking-total {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+
+    padding-block: 10px;
+    font-size: 0.9rem;
+}
+
+.summary-line strong {
+    text-align: right;
+}
+
+.chosen-seats {
+    display: flex;
+    flex-wrap: wrap;
+
+    gap: 6px;
+    min-height: 36px;
+    padding: 6px 0;
+
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+.chosen-chip {
+    background: var(--mint);
+    color: var(--forest);
+
+    border-radius: 8px;
+    padding: 6px 10px;
+
+    font-weight: 700;
+}
+
+
+/* ========================================
+   CLEAR SELECTION BUTTON
+   ======================================== */
+
+.clear-seats {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    gap: 7px;
+
+    width: fit-content;
+
+    padding: 8px 14px;
+    margin-top: 6px;
+
+    background: #f0f5f1;
+    color: var(--emerald);
+
+    border: 1px solid #dce3dd;
+    border-radius: 10px;
+
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-decoration: none;
+
+    cursor: pointer;
+
+    transition:
+        background 0.2s ease,
+        border-color 0.2s ease,
+        transform 0.2s ease,
+        color 0.2s ease;
+}
+
+.clear-seats svg {
+    width: 17px;
+    height: 17px;
+
+    flex-shrink: 0;
+
+    transition: transform 0.3s ease;
+}
+
+.clear-seats:hover {
+    background: var(--mint);
+    border-color: var(--emerald);
+    color: var(--forest);
+
+    transform: translateY(-1px);
+    text-decoration: none;
+}
+
+.clear-seats:hover svg {
+    transform: rotate(-30deg);
+}
+
+.clear-seats:active {
+    transform: scale(0.97);
+}
+
+.clear-seats:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+
+/* ========================================
+   TOTAL AND CONTINUE BUTTON
+   ======================================== */
+
+.booking-total {
+    border-top: 1px solid var(--line);
+
+    margin-top: 16px;
+    padding-top: 18px;
+}
+
+.booking-total strong {
+    font-size: clamp(1.3rem, 2.8vw, 1.8rem);
+    color: var(--emerald);
+    text-align: right;
+}
+
+.booking-continue {
+    width: 100%;
+    white-space: normal;
+}
+
+.booking-continue:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.booking-summary #selection-hint {
+    font-size: 0.85rem;
+    margin: 8px 0 12px;
+}
+
+
+/* ========================================
+   RESERVATION INFORMATION
+   ======================================== */
+
+.reservation-note {
+    display: flex;
+    align-items: start;
+    gap: 9px;
+
+    background: #edf4ef;
+    padding: 13px;
+    border-radius: 12px;
+    margin-top: 16px;
+
+    color: var(--forest);
+}
+
+.reservation-note p {
+    font-size: 0.8rem;
+    margin: 0;
+}
+
+.reservation-note .material-symbols-outlined {
+    font-size: 21px;
+    flex-shrink: 0;
+}
+
+.booking-flow [hidden] {
+    display: none !important;
+}
+
+
+/* ========================================
+   TABLET RESPONSIVE
+   ======================================== */
+
+@media (max-width: 800px) {
+
+    .booking-columns {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .booking-summary {
+        position: static;
+    }
+
+    .booking-trip {
+        gap: 14px;
+    }
+
+    .booking-panel {
+        padding: 18px;
+    }
+
+    .booking-flow {
+        padding-block: 18px 32px;
+    }
+}
+
+
+/* ========================================
+   MOBILE RESPONSIVE
+   ======================================== */
+
+@media (max-width: 560px) {
+
+    .booking-progress {
+        gap: 4px;
+    }
+
+    .booking-progress span {
+        font-size: 0.7rem;
+        padding: 8px 3px;
+    }
+
+    .booking-trip {
+        padding: 16px;
+    }
+
+    .booking-trip > div:first-child {
+        width: 100%;
+    }
+
+    .booking-times {
+        gap: 14px;
+    }
+
+    .booking-panel {
+        padding: 14px;
+        border-radius: 18px;
+    }
+
+    .bus-stage {
+        padding: 14px 7px;
+    }
+
+    .bus-vehicle {
+        padding: 12px 10px;
+    }
+
+    .seat-grid {
+        gap: 9px 5px;
+    }
+
+    .seat-face {
+        min-height: 44px;
+    }
+
+    .seat-legend {
+        gap: 8px 12px;
+    }
+
+    .seat-legend span {
+        font-size: 0.76rem;
+    }
+
+    .booking-total strong {
+        font-size: 1.35rem;
+    }
+
+    .steering-icon {
+        width: 30px;
+        height: 30px;
+    }
+
+    .entrance-icon {
+        width: 26px;
+        height: 26px;
+    }
+
+    .clear-seats {
+        min-height: 40px;
+        padding: 9px 13px;
+    }
+}
+
+
+/* ========================================
+   SMALL MOBILE DEVICES
+   ======================================== */
+
+@media (max-width: 360px) {
+
+    .booking-panel {
+        padding: 12px;
+    }
+
+    .seat-columns small {
+        font-size: 0.52rem;
+    }
+
+    .bus-cab small {
+        font-size: 0.65rem;
+    }
+
+    .seat-legend {
+        gap: 7px 10px;
+    }
+
+    .seat-legend span {
+        font-size: 0.72rem;
+    }
+
+    .seat-legend i {
+        width: 15px;
+        height: 15px;
+    }
+}
+
+
+/* ========================================
+   ACCESSIBILITY
+   ======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    .booking-flow * {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+
+    .clear-seats:hover,
+    .clear-seats:hover svg {
+        transform: none;
+    }
+}
+/* ========================================
+   SEAT SELECTION LIMIT
+   ======================================== */
+
+.bus-seat.FREE:has(input:disabled) {
+    cursor: not-allowed;
+}
+
+.bus-seat.FREE input:disabled + .seat-face {
+    opacity: 0.4;
+    background: #f3f5f3;
+    border-style: dashed;
+    transform: none;
+    box-shadow: inset 0 -4px 0 #e1e7e2;
+}
+
+.booking-summary #selection-hint.limit-reached {
+    color: #87500f;
+    background: #fff3df;
+    border: 1px solid #efd6ad;
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.booking-continue:disabled {
+    background: #a9bcb2;
+    border-color: #a9bcb2;
+    color: white;
+    opacity: 0.8;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none;
+    transform: none;
+}

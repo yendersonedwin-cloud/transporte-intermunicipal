@@ -1,0 +1,438 @@
+
+{% extends 'bookings/seat_base.html' %}
+{% load static l10n %}
+
+{% block title %}Elige tus sillas · Vía Andina{% endblock %}
+
+{% block booking_content %}
+
+<a class="booking-back" href="{% url 'trip-search' %}#results">
+    ← Volver a las salidas
+</a>
+
+<!-- Booking progress -->
+
+<nav class="booking-progress" aria-label="Progreso de compra">
+    <span class="done">1. Viaje</span>
+    <span aria-current="step">2. Sillas</span>
+    <span>3. Pasajeros</span>
+    <span>4. Pago</span>
+</nav>
+
+<!-- Page heading -->
+
+<div class="booking-heading">
+    <span class="eyebrow green">TU PRÓXIMA AVENTURA</span>
+
+    <h1>Elige tu lugar para viajar</h1>
+
+    <p class="muted">
+        Cada camino comienza con una silla. Selecciona la tuya.
+    </p>
+</div>
+
+<!-- Trip information -->
+
+<section class="booking-trip" aria-label="Viaje seleccionado">
+
+    <div>
+        <span class="muted">Ruta seleccionada · {{ trip.departure|date:'d/m/Y' }}</span>
+        <h2>{{ trip.route }}</h2>
+    </div>
+
+    <div class="booking-times">
+
+        <div>
+            <small>Salida</small>
+            <strong>{{ trip.departure|date:'H:i' }}</strong>
+        </div>
+
+        <span aria-hidden="true">→</span>
+
+        <div>
+            <small>Llegada{% if trip.arrival|date:'d/m/Y' != trip.departure|date:'d/m/Y' %} · {{ trip.arrival|date:'d/m/Y' }}{% endif %}</small>
+            <strong>{{ trip.arrival|date:'H:i' }}</strong>
+        </div>
+
+    </div>
+
+    <div class="booking-capacity">
+        <span class="material-symbols-outlined" aria-hidden="true">
+            directions_bus
+        </span>
+
+        {{ trip.bus.capacity }} sillas · capacidad total
+    </div>
+
+</section>
+
+<!-- Booking alerts -->
+
+{% if error %}
+    <div class="booking-alert" role="alert">
+        {{ error }}
+    </div>
+{% endif %}
+
+{% if full %}
+    <div class="booking-alert" role="status">
+        Este viaje no tiene sillas libres.
+
+        <a href="{% url 'trip-search' %}#results">
+            Buscar otra salida →
+        </a>
+    </div>
+{% endif %}
+
+<!-- Seat selection form -->
+
+<form
+    method="post"
+    id="picker"
+    class="booking-columns"
+    data-price="{{ trip.price|unlocalize }}"
+>
+
+    {% csrf_token %}
+
+    <!-- Seat map -->
+
+    <section class="booking-panel" aria-labelledby="map-title">
+
+        <div class="map-heading">
+
+            <div>
+                <h2 id="map-title">Escoge tus sillas</h2>
+
+                <p class="muted">
+                    Selecciona entre una y cinco sillas.
+                </p>
+            </div>
+
+            <span
+                class="availability"
+                id="available-count"
+                hidden
+            ></span>
+
+        </div>
+
+        <!-- Seat legend -->
+
+        <div class="seat-legend">
+
+            <span>
+                <i class="legend-free"></i>
+                Disponible
+            </span>
+
+            <span>
+                <i class="legend-selected"></i>
+                Seleccionada
+            </span>
+
+            <span>
+                <i class="legend-held"></i>
+                Reservada
+            </span>
+
+            <span>
+                <i class="legend-sold"></i>
+                Ocupada
+            </span>
+
+        </div>
+
+        <!-- Bus interior -->
+
+        <div class="bus-stage">
+
+            <div class="bus-vehicle">
+
+                <div
+                    class="bus-windshield"
+                    aria-hidden="true"
+                ></div>
+
+                <!-- Driver and entrance -->
+
+                <div class="bus-cab">
+
+                    <div class="cab-item">
+
+                        <svg
+                            class="steering-icon"
+                            viewBox="0 0 48 48"
+                            fill="none"
+                            aria-hidden="true"
+                        >
+                            <circle
+                                cx="24"
+                                cy="24"
+                                r="19"
+                                stroke="currentColor"
+                                stroke-width="4"
+                            />
+
+                            <path
+                                d="M7 18 Q24 26 41 18 M24 27 V42"
+                                stroke="currentColor"
+                                stroke-width="4"
+                                stroke-linecap="round"
+                            />
+
+                            <circle
+                                cx="24"
+                                cy="24"
+                                r="5"
+                                fill="currentColor"
+                            />
+                        </svg>
+
+                        <small>Conductor</small>
+
+                    </div>
+
+                    <small class="cab-front">
+                        Frente
+                    </small>
+
+                    <div class="cab-item">
+
+                        <svg
+                            class="entrance-icon"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            aria-hidden="true"
+                        >
+                            <path
+                                d="M4 21H20 M6 21V3H18V21"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                stroke-linecap="round"
+                                stroke-linejoin="round"
+                            />
+
+                            <path
+                                d="M14 12H15"
+                                stroke="currentColor"
+                                stroke-width="2"
+                                stroke-linecap="round"
+                            />
+                        </svg>
+
+                        <small>Entrada</small>
+
+                    </div>
+
+                </div>
+
+                <!-- Seat position labels -->
+
+                <div
+                    class="seat-grid seat-columns"
+                    aria-hidden="true"
+                >
+                    <small>Ventana</small>
+                    <small>Pasillo</small>
+                    <span></span>
+                    <small>Pasillo</small>
+                    <small>Ventana</small>
+                </div>
+
+                <!-- Dynamic seats -->
+
+                <div
+                    class="seat-grid"
+                    role="group"
+                    aria-label="Mapa de sillas del bus"
+                >
+
+                    {% for seat in layout %}
+
+                        <label class="bus-seat {{ seat.status }}">
+
+                            <input
+                                type="checkbox"
+                                name="seat"
+                                value="{{ seat.number }}"
+                                aria-label="Silla {{ seat.number }}: {% if seat.status == 'HELD' %}reservada{% elif seat.status == 'SOLD' %}ocupada{% else %}disponible{% endif %}"
+                                {% if seat.status != 'FREE' %}disabled{% endif %}
+                            >
+
+                            <span class="seat-face">
+
+                                <span class="seat-number">
+                                    {{ seat.number }}
+                                </span>
+
+                                {% if seat.status == 'HELD' %}
+
+                                    <small aria-hidden="true">•</small>
+
+                                {% elif seat.status == 'SOLD' %}
+
+                                    <small aria-hidden="true">×</small>
+
+                                {% endif %}
+
+                            </span>
+
+                        </label>
+
+                    {% endfor %}
+
+                </div>
+
+                <div class="bus-rear">
+                    Parte trasera
+                </div>
+
+            </div>
+
+        </div>
+
+        <p class="map-note">
+            Plano ilustrativo de la distribución de asientos.
+        </p>
+
+    </section>
+
+    <!-- Booking summary -->
+
+    <aside
+        class="booking-panel booking-summary"
+        aria-labelledby="summary-title"
+    >
+
+        <span class="eyebrow green">
+            TU SELECCIÓN
+        </span>
+
+        <h2 id="summary-title">
+            Resumen del viaje
+        </h2>
+
+        <p class="summary-route">
+            {{ trip.route }}
+        </p>
+
+        <div class="summary-line">
+
+            <span>Tarifa por pasajero</span>
+
+            <strong>
+                ${{ trip.price|floatformat:'-2g' }} COP
+            </strong>
+
+        </div>
+
+        <div class="summary-line">
+
+            <span>Sillas seleccionadas</span>
+
+            <strong id="seat-count">0 / 5</strong>
+
+        </div>
+
+        <div
+            id="chosen"
+            class="chosen-seats"
+            aria-live="polite"
+        >
+            Ninguna silla seleccionada
+        </div>
+
+        <!-- Clear selection button -->
+
+        <button
+            type="button"
+            id="clear-seats"
+            class="clear-seats"
+            hidden
+        >
+
+            <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+            >
+                <path
+                    d="M3 12A9 9 0 1 0 6 5.3L3 8"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+
+                <path
+                    d="M3 3V8H8"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                />
+            </svg>
+
+            <span>Limpiar selección</span>
+
+        </button>
+
+        <!-- Total price -->
+
+        <div class="booking-total">
+
+            <span>Total</span>
+
+            <strong id="amount" aria-live="polite">
+                $0 COP
+            </strong>
+
+        </div>
+
+        <p id="selection-hint" class="muted">
+            Selecciona al menos una silla para continuar.
+        </p>
+
+        <button
+            type="submit"
+            id="next"
+            class="pill booking-continue"
+            {% if full %}disabled{% endif %}
+        >
+            Continuar a pasajeros →
+        </button>
+
+        <!-- Reservation information -->
+
+        <div class="reservation-note">
+
+            <span
+                class="material-symbols-outlined"
+                aria-hidden="true"
+            >
+                schedule
+            </span>
+
+            <p>
+                El plazo de hasta 10 minutos comienza al confirmar
+                la reserva, sujeto a la hora de salida.
+                Tu selección aún no aparta las sillas.
+            </p>
+
+        </div>
+
+    </aside>
+
+</form>
+
+{% endblock %}
+
+{% block scripts %}
+
+<script
+    defer
+    src="{% static 'bookings/seats.js' %}?v=2"
+></script>
+
+{% endblock %}
